@@ -148,21 +148,21 @@ function sumUS(d,id){const g=d.graph||{nodes:[],counts:[]};const defs=g.nodes.fi
 TABA.sum=id=>{$$('[data-who]').forEach(b=>b.onclick=()=>{STACK[STACK.length-1][1]={id,tab:'graph',focus:b.dataset.who};render()});$$('#app [data-jump]').forEach(b=>b.onclick=()=>go('read',{id,jid:C[id].main,pos:+b.dataset.jump}))};
 /* 關係圖 */
 const GC={'被告':'#e5484d','共犯（未起訴或另案）':'#e8890c','證人':'#8e8e93','機關':'#2f6bff','公司':'#1f9d55','基金會':'#7e57c2','其他':'#8e8e93'};
-const EC={bribe:'#e5484d',benefit:'#e8890c',money:'#1f9d55',command:'#2f6bff',employ:'#8e8e93',control:'#7e57c2',family:'#d6336c',cooperate:'#c99a1a',position:'#8e8e93',other:'#8e8e93'};
-const EN={bribe:'賄賂',benefit:'圖利',money:'金流',command:'指揮/交辦',employ:'任職',control:'控制/持股',family:'親屬',cooperate:'共謀/合作',position:'職務',other:'其他'};
+const EC={bribe:'#e5484d',benefit:'#e8890c',money:'#1f9d55',command:'#2f6bff',employ:'#8e8e93',control:'#7e57c2',family:'#d6336c',cooperate:'#c99a1a',export:'#0ea5b7',position:'#8e8e93',other:'#8e8e93'};
+const EN={bribe:'賄賂',benefit:'圖利',money:'金流',command:'指揮/交辦',employ:'任職',control:'控制/持股',family:'親屬',cooperate:'共謀/合作',export:'出口/轉運',position:'職務',other:'其他'};
 TAB.graph=async d=>{if(!d.graph)return '<div class="empty">關係圖整理中</div>';const g=d.graph;
   const groups=[...new Set(g.nodes.map(n=>n.group))];
   const sc=LS.get('scope','core');
-  return `<div class="sub" style="padding-top:2px">${g.nodes.length} 個人物／單位、${g.edges.length} 條關係。點人看他所有的關係，點線看判決原文。可以兩指縮放、拖曳。</div>
-  <div class="flt" id="sc">${[['core','核心：被告與賄賂、圖利、交辦'],['money','金流'],['all','全部']].map(([k,t])=>`<button data-s="${k}" class="${sc===k?'on':''}">${t}</button>`).join('')}</div>
+  return `<div class="sub" style="padding-top:2px">${g.nodes.length} 個人物／單位、${g.edges.length} 條關係。點人看他所有的關係，點線看${d.type==='us'?'起訴書':'判決'}原文。可以兩指縮放、拖曳。</div>
+  <div class="flt" id="sc">${[['core',d.type==='us'?'核心：被告與共謀、轉運、指揮':'核心：被告與賄賂、圖利、交辦'],['money','金流'],['all','全部']].map(([k,t])=>`<button data-s="${k}" class="${sc===k?'on':''}">${t}</button>`).join('')}</div>
   <div class="flt" id="kf" style="font-size:12px">${[].map(k=>`<button data-k="${k}" class="on"><span style="color:${EC[k]}">●</span> ${EN[k]||k}</button>`).join('')}</div>
   <div id="gwrap"></div>
   <div class="legend">${groups.map(x=>`<span><i style="background:${GC[x]||'#8e8e93'}"></i>${esc(x)}</span>`).join('')}</div>
-  <div class="src">${d.graph_dropped?`有 ${d.graph_dropped} 筆整理結果的引句在判決中找不到，已自動剔除。`:'每一條關係的引句都已逐字比對判決原文。'}</div>`};
+  <div class="src">${d.graph_dropped?`有 ${d.graph_dropped} 筆整理結果的引句在判決中找不到，已自動剔除。`:`每一條關係的引句都已逐字比對${d.type==='us'?'起訴書':'判決'}原文。`}</div>`};
 TABA.graph=id=>{const d=C[id];if(!d.graph)return;const g=d.graph;const focus=STACK[STACK.length-1][1].focus;
   const W=$('#gwrap').clientWidth,H=$('#gwrap').clientHeight;
   const sc=LS.get('scope','core');const defs=new Set(g.nodes.filter(n=>n.group==='被告'||n.group.startsWith('共犯')).map(n=>n.id));
-  const keepE=e=>sc==='all'?true:sc==='money'?['money','bribe'].includes(e.kind):(['bribe','benefit','command','cooperate'].includes(e.kind)&&(defs.has(e.from)||defs.has(e.to)))||(['position','employ','family'].includes(e.kind)&&defs.has(e.from)&&defs.has(e.to));
+  const keepE=e=>sc==='all'?true:sc==='money'?['money','bribe'].includes(e.kind):(['bribe','benefit','command','cooperate','export'].includes(e.kind)&&(defs.has(e.from)||defs.has(e.to)))||(['position','employ','family'].includes(e.kind)&&defs.has(e.from)&&defs.has(e.to));
   const GE=g.edges.filter(keepE);const used=new Set(GE.flatMap(e=>[e.from,e.to]));if(sc==='core')defs.forEach(x=>used.add(x));if(focus)used.add(focus);
   const nodes=g.nodes.filter(n=>used.has(n.id)).map(n=>({...n})),deg={};GE.forEach(e=>{deg[e.from]=(deg[e.from]||0)+1;deg[e.to]=(deg[e.to]||0)+1});
   let on=new Set(g.edges.map(e=>e.kind));
@@ -176,7 +176,7 @@ TABA.graph=id=>{const d=C[id];if(!d.graph)return;const g=d.graph;const focus=STA
   const LT=root.append('g').selectAll('text').data(links).join('text').attr('class','glabel').attr('text-anchor','middle').text(e=>(e.rel||'').slice(0,8));
   const N=root.append('g').selectAll('g').data(nodes).join('g').attr('class','gnode').style('cursor','pointer').call(d3.drag().on('start',(ev,n)=>{if(!ev.active)sim.alphaTarget(.2).restart();n.fx=n.x;n.fy=n.y}).on('drag',(ev,n)=>{n.fx=ev.x;n.fy=ev.y}).on('end',(ev,n)=>{if(!ev.active)sim.alphaTarget(0);n.fx=null;n.fy=null})).on('click',(ev,n)=>nodeSheet(id,n.id,hi));
   N.append('circle').attr('r',n=>8+Math.min(10,(deg[n.id]||0)*1.2)).attr('fill',n=>GC[n.group]||'#8e8e93').attr('stroke','var(--card)').attr('stroke-width',2);
-  N.append('text').attr('dy',n=>-12-Math.min(10,(deg[n.id]||0)*1.2)).attr('text-anchor','middle').text(n=>{const t=n.label||n.id;return t.length>9?t.slice(0,8)+'…':t});
+  N.append('text').attr('dy',n=>-12-Math.min(10,(deg[n.id]||0)*1.2)).attr('text-anchor','middle').text(n=>{let t=n.label||n.id;const i=t.indexOf('（');if(i>0)t=t.slice(0,i);return t.length>9?t.slice(0,8)+'…':t});
   const draw=()=>{L.attr('x1',e=>e.source.x).attr('y1',e=>e.source.y).attr('x2',e=>e.target.x).attr('y2',e=>e.target.y);LT.attr('x',e=>(e.source.x+e.target.x)/2).attr('y',e=>(e.source.y+e.target.y)/2-3);N.attr('transform',n=>`translate(${n.x},${n.y})`)};
   sim.stop();for(let i=0;i<320;i++)sim.tick();draw();sim.on('tick',draw);
   const xs=nodes.map(n=>n.x),ys=nodes.map(n=>n.y);const x0=Math.min(...xs)-40,x1=Math.max(...xs)+40,y0=Math.min(...ys)-40,y1=Math.max(...ys)+30;
@@ -196,12 +196,14 @@ function nodeSheet(id,who,hi){const g=C[id].graph;const n=g.nodes.find(x=>x.id==
 function bindJump(id){$$('#sheet [data-jump]').forEach(b=>b.onclick=()=>{const d=C[id];closeSheet();go('read',{id,jid:d.main,pos:+b.dataset.jump})})}
 /* 時間軸：事實事件＋法院文書 */
 TAB.time=async d=>{const f=LS.get('tf','all');
-  const pd=s=>{let m=String(s).match(/(\d{2,3})年(?:(\d{1,2})月)?(?:(\d{1,2})日)?/);if(m)return (+m[1])*10000+(+(m[2]||0))*100+(+(m[3]||0));m=String(s).match(/(\d{4})(?:[-.\/](\d{1,2}))?(?:[-.\/](\d{1,2}))?/);return m?(+m[1])*10000+(+(m[2]||0))*100+(+(m[3]||0)):0};
-  const ev=((d.graph&&d.graph.events)||[]).map(e=>({k:pd(e.date),d:e.date,x:e.text,w:(e.who||[]).join('、'),q:e.q,pos:e.pos,t:'fact'}));
-  const dc=d.docs.map(z=>{const [y,m,dd]=z.date.split('.');return {k:+y*10000+ +m*100+ +dd,d:'民國'+z.date,x:d.type==='us'?`${z.court}｜${z.kind}：${z.no}`:`${z.court} ${z.no} ${z.kind}：${z.main.replace(/\s+/g,' ').slice(0,90)}${z.main.length>90?'…':''}`,w:z.cause,jid:z.jid,t:'doc',lv:z.lv}});
+  const pd=s=>{let m=String(s).match(/(?<!\d)(\d{2,3})年(?:(\d{1,2})月)?(?:(\d{1,2})日)?/);if(m)return (+m[1])*10000+(+(m[2]||0))*100+(+(m[3]||0));m=String(s).match(/(\d{4})(?:[-.\/](\d{1,2}))?(?:[-.\/](\d{1,2}))?/);return m?(+m[1])*10000+(+(m[2]||0))*100+(+(m[3]||0)):0};
+  const NM={};((d.graph&&d.graph.nodes)||[]).forEach(n=>{let t=n.label||n.id;const i=t.indexOf('（');NM[n.id]=i>0?t.slice(0,i):t});
+  const ev=((d.graph&&d.graph.events)||[]).map(e=>({k:pd(e.date),d:e.date,x:e.text,w:(e.who||[]).map(w=>NM[w]||w).join('、'),q:e.q,pos:e.pos,t:'fact'})).sort((a,b)=>(a.pos??0)-(b.pos??0));
+  {let last=0;ev.forEach(e=>{if(e.k)last=e.k;else e.k=last+0.5})}
+  const dc=d.docs.map(z=>{const [y,m,dd]=z.date.split('.');return {k:+y*10000+ +m*100+ +dd,d:(d.type==='us'?'':'民國')+z.date,x:d.type==='us'?`${z.court}｜${z.kind}：${z.no}`:`${z.court} ${z.no} ${z.kind}：${z.main.replace(/\s+/g,' ').slice(0,90)}${z.main.length>90?'…':''}`,w:z.cause,jid:z.jid,t:'doc',lv:z.lv}});
   let all=[...ev,...dc].filter(x=>f==='all'||x.t===f).sort((a,b)=>a.k-b.k);
   return `<div class="flt" id="tf">${[['all','全部'],['fact','案情事實'],['doc','法院程序']].map(([k,t])=>`<button data-f="${k}" class="${f===k?'on':''}">${t}</button>`).join('')}</div>
-  <div class="tl">${all.map(x=>`<div class="ev ${x.t==='doc'?'doc lv'+x.lv:''}"><div class="d">${esc(x.d)}</div><div class="x">${esc(x.x)}</div>${x.w?`<div class="w">${esc(x.w)}</div>`:''}${x.t==='fact'?`<button class="q" data-jump="${x.pos}">判決原文 ›</button>`:`<button class="q" data-doc="${esc(x.jid)}">打開這份裁定／判決 ›</button>`}</div>`).join('')}</div>`};
+  <div class="tl">${all.map(x=>`<div class="ev ${x.t==='doc'?'doc lv'+x.lv:''}"><div class="d">${esc(x.d)}</div><div class="x">${esc(x.x)}</div>${x.w?`<div class="w">${esc(x.w)}</div>`:''}${x.t==='fact'?`<button class="q" data-jump="${x.pos}">${d.type==='us'?'起訴書原文':'判決原文'} ›</button>`:`<button class="q" data-doc="${esc(x.jid)}">${d.type==='us'?'打開這份文件':'打開這份裁定／判決'} ›</button>`}</div>`).join('')}</div>`};
 TABA.time=id=>{$$('#tf button').forEach(b=>b.onclick=()=>{LS.set('tf',b.dataset.f);render()});
   $$('[data-jump]').forEach(b=>b.onclick=()=>go('read',{id,jid:C[id].main,pos:+b.dataset.jump}));$$('[data-doc]').forEach(b=>b.onclick=()=>go('read',{id,jid:b.dataset.doc}))};
 /* 文件清單 */

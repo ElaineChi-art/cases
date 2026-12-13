@@ -29,6 +29,23 @@ def page(url):
     pdf = re.search(r'https://storage\.courtlistener\.com/recap/[^"?\s]+\.pdf', s)
     desc = re.search(r'<meta name="description" content="([^"]*)"', s)
     return {'text': html.unescape(re.sub(r'<[^>]+>', '', pre.group(1))).strip() if pre else '', 'pdf': pdf.group(0) if pdf else '', 'desc': html.unescape(desc.group(1)) if desc else ''}
+ST = {'Alabama':'al','Alaska':'ak','Arizona':'az','Arkansas':'ar','California':'ca','Colorado':'co','Connecticut':'ct','Delaware':'de','Florida':'fl','Georgia':'ga','Hawaii':'hi','Idaho':'id','Illinois':'il','Indiana':'in','Iowa':'ia','Kansas':'ks','Kentucky':'ky','Louisiana':'la','Maine':'me','Maryland':'md','Massachusetts':'ma','Michigan':'mi','Minnesota':'mn','Mississippi':'ms','Missouri':'mo','Montana':'mt','Nebraska':'ne','Nevada':'nv','New Hampshire':'nh','New Jersey':'nj','New Mexico':'nm','New York':'ny','North Carolina':'nc','North Dakota':'nd','Ohio':'oh','Oklahoma':'ok','Oregon':'or','Pennsylvania':'pa','Rhode Island':'ri','South Carolina':'sc','South Dakota':'sd','Tennessee':'tn','Texas':'tx','Utah':'ut','Vermont':'vt','Virginia':'va','Washington':'wa','West Virginia':'wv','Wisconsin':'wi','Wyoming':'wy','District of Columbia':'dc','Columbia':'dc','Puerto Rico':'pr'}
+def court_code(c):
+    m = re.search(r'\b([NSEWCM])\.D\. ([A-Z][A-Za-z ]+)', c)
+    if m and m.group(2).strip() in ST: return ST[m.group(2).strip()] + m.group(1).lower() + 'd'
+    m = re.search(r'\bD\. ([A-Z][A-Za-z ]+)', c)
+    if m and m.group(1).strip() in ST: return ST[m.group(1).strip()] + 'd'
+    return None
+def ia_base(title, court):
+    """用 Internet Archive 的 RECAP 鏡像，從案名＋法院找出 PACER 案號（找 PDF 位置用；雲端不會被擋）"""
+    code = court_code(court); name = re.sub(r'[^A-Za-z ]', ' ', title.split(' v. ')[-1]).strip()
+    if not code or not name: return None
+    q = urllib.parse.quote(f'collection:usfederalcourts AND title:({name}) AND identifier:gov.uscourts.{code}.*')
+    try: js = json.loads(get(f'https://archive.org/advancedsearch.php?q={q}&fl[]=identifier&fl[]=title&rows=50&output=json'))
+    except Exception as e: print('IA', e); return None
+    hits = [x['identifier'] for x in js['response']['docs'] if x.get('title', '').lower() == title.lower()]
+    return hits
+
 if __name__ == '__main__':
     cid = sys.argv[1]; cfg = next(c for c in json.load(open(os.path.join(ROOT, 'data_src', 'cases.json'))) if c['id'] == cid)
     d = os.path.join(ROOT, 'raw', cid); os.makedirs(d, exist_ok=True)
@@ -40,7 +57,7 @@ if __name__ == '__main__':
             if sum(k in blob for k in kw) >= need and e['docket']: dockets.add(e['docket'])
         time.sleep(2)
     ix = os.path.join(d, '_index.json'); J = json.load(open(ix)) if os.path.exists(ix) else {}
-    base = J.get('pdfbase', {}); new = 0; blocked = False
+    base = J.get('pdfbase', {}); new = 0; blocked = False; tried = {}; idcache = {}
     def pdftext(u):
         import io, pypdf
         try: raw = urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': UA}), timeout=90).read()
@@ -58,6 +75,14 @@ if __name__ == '__main__':
                 try: p = page(e['url']); time.sleep(8)
                 except Exception as ex: print('文件頁暫時抓不到：', ex); blocked = True
             if p and p['pdf']: base[dk] = p['pdf'].rsplit('.', 3)[0]
+            if (not p or not p['text']) and e['doc'] and dk not in base and tried.get(dk, 0) < 6:
+                tried[dk] = tried.get(dk, 0) + 1
+                if dk not in idcache: idcache[dk] = ia_base(e['title'], e['court']) or []
+                ids = idcache[dk]
+                for ident in ids:  # 同名案件可能不只一件：用這份文件的 PDF 是否存在來確認
+                    u = f"https://storage.courtlistener.com/recap/{ident}/{ident}.{e['doc']}.0.pdf"
+                    try: urllib.request.urlopen(urllib.request.Request(u, method='HEAD', headers={'User-Agent': UA}), timeout=30); base[dk] = f'https://storage.courtlistener.com/recap/{ident}/{ident}'; break
+                    except Exception: pass
             if (not p or not p['text']) and e['doc'] and dk in base:
                 u = f"{base[dk]}.{e['doc']}.0.pdf"; t = pdftext(u)
                 if t is not None: p = dict(p or {'desc': ''}, pdf=u, text=t)

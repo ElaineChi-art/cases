@@ -19,7 +19,7 @@ jobs:
           path: raw
           key: raw-${{ github.run_id }}
           restore-keys: raw-
-      - run: pip install cryptography
+      - run: pip install cryptography pypdf
       - name: 解密設定
         env:
           MM_KEY: ${{ secrets.MM_KEY }}
@@ -29,7 +29,11 @@ jobs:
           python3 -c "
           import json,subprocess
           for c in json.load(open('data_src/cases.json')):
-              subprocess.run(['python3','build/fetch_us.py',c['id']] if c.get('type')=='us' else ['python3','build/fetch_tw.py',c['id'],c['main']],check=False)
+              if c.get('type')=='us':
+                  subprocess.run(['python3','build/fetch_us.py',c['id']],check=False)
+                  subprocess.run(['python3','build/fetch_cl.py',c['id']],check=False)
+              else:
+                  subprocess.run(['python3','build/fetch_tw.py',c['id'],c['main']],check=False)
           "
       - name: 整理＋加密
         env:

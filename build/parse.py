@@ -1,6 +1,6 @@
 """把 raw/<案件>/*.json（每份裁判全文）整理成 App 用的案件檔：審級、時間軸、主文、當事人、引用法條。
 全部是規則抽取（只搬原文），不做推論。深度關係圖另外來自 data_src/<案件>_main.json，每筆都要通過逐字引句檢查。"""
-import json, os, re, glob, sys, datetime, hashlib
+import re, json, os, re, glob, sys, datetime, hashlib
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 COURT = {'TPS': '最高法院', 'TPH': '臺灣高等法院', 'TPD': '臺灣臺北地方法院', 'TPB': '臺北高等行政法院', 'TPA': '最高行政法院',
          'TCH': '臺灣高等法院臺中分院', 'KSH': '臺灣高等法院高雄分院', 'SLD': '臺灣士林地方法院', 'PCD': '臺灣新北地方法院', 'TCD': '臺灣臺中地方法院', 'KSD': '臺灣高雄地方法院'}
@@ -97,11 +97,34 @@ def build_us(case):
         docs.append({'jid': 'pr_' + hashlib.sha1(p['url'].encode()).hexdigest()[:10], 'court': '美國司法部' + ('（紐約南區檢察署）' if 'usao-sdny' in p['url'] else '（總部新聞稿）'),
                      'lv': 1, 'no': p['title'], 'kind': '新聞稿', 'date': fmt(p['date']), 'd8': fmt(p['date']).replace('.', ''), 'cause': '',
                      'main': p['text'][:400], 'parties': [], 'laws': [], 'url': p['url'], 'att': [], 'text': p['text']})
+    # 法院文件（CourtListener，任何案件通用）
+    CT = {'S.D. New York': '紐約南區', 'E.D. New York': '紐約東區', 'N.D. California': '北加州', 'C.D. California': '中加州', 'D. Massachusetts': '麻州', 'D. Delaware': '德拉瓦州', 'D. Columbia': '哥倫比亞特區', 'E.D. Virginia': '維吉尼亞東區', 'N.D. Illinois': '伊利諾北區', 'S.D. Florida': '佛州南區'}
+    def court_zh(c):
+        for k, v in CT.items():
+            if k in c: return f'美國{v}聯邦地區法院' + ('' if 'District' in c else '')
+        return c or '美國聯邦法院'
+    def kind_of(t, desc):
+        u = (desc + ' ' + t[:600]).upper()
+        for k, v in [('SUPERSEDING INDICTMENT', '取代起訴書'), ('INDICTMENT', '起訴書'), ('JUDGMENT', '判決'), ('VERDICT', '陪審團裁決'), ('PLEA', '認罪相關'), ('SENTENC', '量刑相關'), ('PROTECTIVE ORDER', '保護令'), ('ORDER', '法院命令'), ('MOTION', '聲請'), ('VIA ECF', '書狀／信函'), ('LETTER', '書狀／信函'), ('TRANSCRIPT', '筆錄')]:
+            if k in u: return v
+        return '法院文件'
+    seen = set()
+    for f in sorted(glob.glob(os.path.join(d, 'cl_*.json'))):
+        c = json.load(open(f)); t = c.get('text') or ''
+        sig = (c['date'], c.get('doc') or c['url'])
+        if sig in seen: continue
+        seen.add(sig)
+        no = re.search(r'Case\s+(\S+)\s+Document\s+(\d+)', t or c.get('snip', ''))
+        dt = c['date'].replace('-', '.')
+        docs.append({'jid': 'cl_' + os.path.basename(f)[3:-5], 'court': court_zh(c.get('court', '')), 'lv': 1, 'no': (f'{no.group(1)} 第 {no.group(2)} 號文件' if no else (f"第 {c['doc']} 號文件" if c.get('doc') else '案卷紀錄')),
+                     'kind': kind_of(t or c.get('snip', ''), c.get('desc', '') + ' ' + c.get('snip', '')), 'date': dt, 'd8': dt.replace('.', ''), 'cause': c.get('desc', ''),
+                     'main': (t or c.get('snip', ''))[:400] or '法院系統有這筆紀錄，但全文尚未公開到 RECAP 免費資料庫（要在 PACER 付費才能看）。', 'parties': [], 'laws': [],
+                     'url': c.get('pdf') or c['url'], 'att': [], 'text': t or c.get('snip', ''), 'src': 'CourtListener（Free Law Project）'})
     docs.sort(key=lambda z: (z['d8'], z['kind'] != '起訴書（取代起訴書）'))
     out = {'case': case, 'type': 'us', 'main': 'indictment', 'checked': idx.get('checked'), 'built': datetime.datetime.now().strftime('%Y-%m-%d %H:%M'), 'docs': docs, 'hidden': []}
     src = os.path.join(ROOT, 'data_src', f'{case}_main.json')
     if os.path.exists(src):
-        g = json.load(open(src)); mt = docs[0]['text'] if docs and docs[0]['jid'] == 'indictment' else ''
+        g = json.load(open(src)); mt = next((z['text'] for z in docs if z['jid'] == 'indictment'), '')
         bad = 0
         for k in ('nodes', 'edges', 'events', 'counts'):
             keep = []

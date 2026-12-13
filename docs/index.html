@@ -173,6 +173,11 @@ TAB.sum=async(d,id)=>{if(d.type==='us')return sumUS(d,id);const m=d.docs.find(x=
   <div class="src">主文摘自判決原文。最後檢查：${esc(d.checked||'')}・建檔：${esc(d.built)}</div>`};
 
 function sumUS(d,id){const g=d.graph||{nodes:[],counts:[]};const defs=g.nodes.filter(n=>n.group==='被告');
+  if(!g.nodes.length){const ds=d.docs.slice().reverse().slice(0,6);return `<div class="ladder">${stage(d)}</div>
+  <div class="sub">這是你在 App 裡新增的追蹤。雲端每天抓這個案卷的新文件與全文；下面是最近的文件，全部可點開讀原文。</div>
+  <div class="sec"><h2>最近文件</h2><small>共 ${d.docs.length} 份</small></div>
+  <div class="card">${ds.map(z=>`<button class="row" data-doc="${esc(z.jid)}"><span class="t"><b style="font-size:15px">${esc(z.date)} ${esc(z.kind)}</b><small>${esc((z.cause||'')+'・'+(z.main||'').replace(/\s+/g,' ').slice(0,90))}</small></span>${CHEV}</button>`).join('')||'<div class="empty">還沒有公開文件</div>'}</div>
+  <div class="src">來源：CourtListener（Free Law Project）公開 RSS 與 RECAP 文件 PDF。最後檢查：${esc(d.checked||'')}</div>`}
   return `<div class="ladder">${stage(d)}</div>
   <div class="sub">起訴書是檢察官的「指控」，被告在判決確定前推定無罪。下面每一項都連回起訴書英文原文。</div>
   <div class="sec"><h2>被告</h2><small>${defs.length} 人</small></div>
@@ -180,7 +185,7 @@ function sumUS(d,id){const g=d.graph||{nodes:[],counts:[]};const defs=g.nodes.fi
   <div class="sec"><h2>起訴罪名</h2><small>${(g.counts||[]).length} 項</small></div>
   <div class="card">${(g.counts||[]).map(c=>`<div class="def"><div class="n" style="font-size:15.5px">${esc(c.name)}</div><div class="sen">${esc(c.crime)}</div><div class="lw">${esc(c.law||'')}${c.defendants&&c.defendants.length?'・被告：'+esc(c.defendants.map(x=>(g.nodes.find(n=>n.id===x)||{}).label||x).join('、')):''}</div><button class="lnk" data-jump="${c.pos}">起訴書原文 ›</button></div>`).join('')}</div>
   <div class="src">來源：美國司法部新聞稿 API（每天掃描）、起訴書 PDF。最後檢查：${esc(d.checked||'')}</div>`}
-TABA.sum=id=>{$$('[data-who]').forEach(b=>b.onclick=()=>{STACK[STACK.length-1][1]={id,tab:'graph',focus:b.dataset.who};render()});$$('#app [data-jump]').forEach(b=>b.onclick=()=>go('read',{id,jid:C[id].main,pos:+b.dataset.jump}))};
+TABA.sum=id=>{$$('[data-who]').forEach(b=>b.onclick=()=>{STACK[STACK.length-1][1]={id,tab:'graph',focus:b.dataset.who};render()});$$('#app [data-jump]').forEach(b=>b.onclick=()=>go('read',{id,jid:C[id].main,pos:+b.dataset.jump}));$$('#app [data-doc]').forEach(b=>b.onclick=()=>go('read',{id,jid:b.dataset.doc}))};
 /* 關係圖 */
 const GC={'被告':'#e5484d','共犯（未起訴或另案）':'#e8890c','證人':'#8e8e93','機關':'#2f6bff','公司':'#1f9d55','基金會':'#7e57c2','其他':'#8e8e93'};
 const EC={bribe:'#e5484d',benefit:'#e8890c',money:'#1f9d55',command:'#2f6bff',employ:'#8e8e93',control:'#7e57c2',family:'#d6336c',cooperate:'#c99a1a',export:'#0ea5b7',position:'#8e8e93',other:'#8e8e93'};

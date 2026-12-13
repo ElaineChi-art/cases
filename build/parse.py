@@ -57,7 +57,7 @@ def build(case):
     # 歷審清單上「未公開」的裁判也列出（只有案號日期）
     have = {z['jid'] for z in docs}
     hidden = [h['desc'] for h in idx['his'] if not h.get('jid')]
-    out = {'case': case, 'main': idx['main'], 'checked': idx.get('checked'), 'built': datetime.datetime.now().strftime('%Y-%m-%d %H:%M'),
+    out = {'case': case, 'main': idx['main'], 'checked': idx.get('checked') or idx.get('cl_checked'), 'built': datetime.datetime.now().strftime('%Y-%m-%d %H:%M'),
            'docs': docs, 'hidden': hidden}
     src = os.path.join(ROOT, 'data_src', f'{case}_main.json')
     if os.path.exists(src):
@@ -121,7 +121,7 @@ def build_us(case):
                      'main': (t or c.get('snip', ''))[:400] or '法院系統有這筆紀錄，但全文尚未公開到 RECAP 免費資料庫（要在 PACER 付費才能看）。', 'parties': [], 'laws': [],
                      'url': c.get('pdf') or c['url'], 'att': [], 'text': t or c.get('snip', ''), 'src': 'CourtListener（Free Law Project）'})
     docs.sort(key=lambda z: (z['d8'], z['kind'] != '起訴書（取代起訴書）'))
-    out = {'case': case, 'type': 'us', 'main': 'indictment', 'checked': idx.get('checked'), 'built': datetime.datetime.now().strftime('%Y-%m-%d %H:%M'), 'docs': docs, 'hidden': []}
+    out = {'case': case, 'type': 'us', 'main': 'indictment', 'checked': idx.get('checked') or idx.get('cl_checked'), 'built': datetime.datetime.now().strftime('%Y-%m-%d %H:%M'), 'docs': docs, 'hidden': []}
     src = os.path.join(ROOT, 'data_src', f'{case}_main.json')
     if os.path.exists(src):
         g = json.load(open(src)); mt = next((z['text'] for z in docs if z['jid'] == 'indictment'), '')

@@ -24,13 +24,18 @@ jobs:
         env:
           MM_KEY: ${{ secrets.MM_KEY }}
         run: python3 build/enc.py --dec
+      - name: 併入 App 裡新增的追蹤
+        env:
+          GAS_URL: ${{ secrets.GAS_URL }}
+          GAS_TOKEN: ${{ secrets.GAS_TOKEN }}
+        run: python3 build/gas_merge.py
       - name: 抓新裁判
         run: |
           python3 -c "
           import json,subprocess
           for c in json.load(open('data_src/cases.json')):
               if c.get('type')=='us':
-                  subprocess.run(['python3','build/fetch_us.py',c['id']],check=False)
+                  if c.get('kw') and not c.get('user'): subprocess.run(['python3','build/fetch_us.py',c['id']],check=False)
                   subprocess.run(['python3','build/fetch_cl.py',c['id']],check=False)
               else:
                   subprocess.run(['python3','build/fetch_tw.py',c['id'],c['main']],check=False)

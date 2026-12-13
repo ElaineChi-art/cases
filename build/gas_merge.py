@@ -1,0 +1,18 @@
+"""把使用者在 App 裡新增的追蹤（存在她自己的 Google Apps Script）併進本次執行的設定。
+只在雲端執行當下合併，不寫回加密的 data_src。需要環境變數 GAS_URL、GAS_TOKEN。"""
+import json, os, urllib.request, urllib.parse
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+u, t = os.environ.get('GAS_URL'), os.environ.get('GAS_TOKEN')
+if not u or not t: print('沒有設定 GAS，略過'); raise SystemExit
+try:
+    js = json.loads(urllib.request.urlopen(u + '?' + urllib.parse.urlencode({'a': 'list', 't': t}), timeout=60).read())
+except Exception as e: print('讀不到追蹤清單：', e); raise SystemExit
+if not js.get('ok'): print('GAS 錯誤', js); raise SystemExit
+cp, ip = os.path.join(ROOT, 'data_src', 'cases.json'), os.path.join(ROOT, 'data_src', 'index.json')
+cases, index = json.load(open(cp)), json.load(open(ip)); have = {c['id'] for c in cases}
+for c in js['cases']:
+    if c['id'] in have: continue
+    cases.append({'id': c['id'], 'type': 'us', 'user': 1, 'kw': c.get('kw') or [], 'dockets': c['dockets'], 'cl': []})
+    index.append({'id': c['id'], 't': c['name'], 'd': '美國聯邦法院・你新增的追蹤（' + c['at'][:10] + ' 起）', 'type': 'us', 'user': 1})
+json.dump(cases, open(cp, 'w'), ensure_ascii=False); json.dump(index, open(ip, 'w'), ensure_ascii=False)
+print('使用者追蹤', len(js['cases']), '件')

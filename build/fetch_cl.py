@@ -51,7 +51,7 @@ if __name__ == '__main__':
     d = os.path.join(ROOT, 'raw', cid); os.makedirs(d, exist_ok=True)
     kw = [k.lower() for k in cfg.get('kw', [])]; need = int(cfg.get('need', 2 if len(kw) >= 2 else 1))
     dockets = set(cfg.get('dockets', []))
-    for q in cfg.get('cl') or [' OR '.join(f'"{k}"' for k in kw)]:
+    for q in (cfg['cl'] if 'cl' in cfg else [' OR '.join(f'"{k}"' for k in kw)]):
         for e in feed(q):
             blob = (e['title'] + ' ' + e['snip']).lower()
             if sum(k in blob for k in kw) >= need and e['docket']: dockets.add(e['docket'])

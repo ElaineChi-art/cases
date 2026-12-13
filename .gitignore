@@ -1,0 +1,5 @@
+docs/data/*.json
+data_src/*.json
+raw/
+__pycache__/
+_private/

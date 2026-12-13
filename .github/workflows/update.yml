@@ -1,0 +1,45 @@
+name: update
+on:
+  schedule:
+    - cron: '30 22 * * *'   # 台灣時間每天 06:30
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/cache@v4
+        with:
+          path: raw
+          key: raw-${{ github.run_id }}
+          restore-keys: raw-
+      - run: pip install cryptography
+      - name: 解密設定
+        env:
+          MM_KEY: ${{ secrets.MM_KEY }}
+        run: python3 build/enc.py --dec
+      - name: 抓新裁判
+        run: |
+          python3 -c "
+          import json,subprocess
+          for c in json.load(open('data_src/cases.json')):
+              subprocess.run(['python3','build/fetch_us.py',c['id']] if c.get('type')=='us' else ['python3','build/fetch_tw.py',c['id'],c['main']],check=False)
+          "
+      - name: 整理＋加密
+        env:
+          MM_KEY: ${{ secrets.MM_KEY }}
+        run: |
+          python3 build/parse.py
+          python3 build/enc.py
+      - name: 有變動才提交
+        run: |
+          git config user.name "cases-bot"
+          git config user.email "cases-bot@users.noreply.github.com"
+          git add docs/data/*.enc docs/data/*.sha
+          git diff --cached --quiet || (git commit -m "自動更新 $(date -u +%F)" && git push)

@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="案件追蹤">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<link rel="apple-touch-icon" href="icon180.png">
+<link rel="manifest" href="manifest.json">
+<title>案件追蹤</title>
+<style>
+:root{--bg:#f2f2f7;--card:#fff;--fill:rgba(120,120,128,.12);--fill2:rgba(120,120,128,.2);--lab:#000;--lab2:rgba(60,60,67,.62);--lab3:rgba(60,60,67,.32);--sep:rgba(60,60,67,.16);--acc:#2f6bff;--ok:#1f9d55;--bad:#e5484d;--warn:#e8890c;--vio:#7e57c2}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#000;--card:#1c1c1e;--fill:rgba(120,120,128,.24);--fill2:rgba(120,120,128,.36);--lab:#fff;--lab2:rgba(235,235,245,.62);--lab3:rgba(235,235,245,.3);--sep:rgba(84,84,88,.55);--acc:#5b8cff}}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{background:var(--bg);color:var(--lab);font:16px/1.5 -apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC",sans-serif;-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+#app{max-width:760px;margin:0 auto;min-height:100svh;padding-bottom:calc(env(safe-area-inset-bottom) + 40px)}
+.nav{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:6px;padding:calc(env(safe-area-inset-top) + 8px) 12px 8px;background:color-mix(in srgb,var(--bg) 86%,transparent);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.nav .back{color:var(--acc);font-size:17px;display:flex;align-items:center;gap:2px;min-width:64px;padding:6px 4px}
+.nav .ttl{flex:1;text-align:center;font-weight:700;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nav .r{min-width:64px}
+.big{font-size:32px;font-weight:800;letter-spacing:-.3px;padding:6px 18px 2px}
+.sub{color:var(--lab2);font-size:14.5px;padding:0 18px 12px;line-height:1.5}
+.sec{display:flex;align-items:baseline;justify-content:space-between;padding:18px 18px 8px}.sec h2{font-size:20px;font-weight:700}.sec small{color:var(--lab2);font-size:13px}
+.card{background:var(--card);border-radius:14px;margin:0 16px 12px;overflow:hidden}
+.pad{padding:14px 16px}
+.row{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px 16px;border-top:.5px solid var(--sep)}.row:first-child{border-top:0}
+.row .t{flex:1;min-width:0}.row .t b{display:block;font-size:16px;font-weight:600}.row .t small{display:block;color:var(--lab2);font-size:13px;line-height:1.45}
+.chev{width:8px;height:13px;flex:none;opacity:.35}
+.pill{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:2px 8px;background:var(--fill);color:var(--lab2);white-space:nowrap}
+.pill.new{background:var(--bad);color:#fff}.pill.acc{background:color-mix(in srgb,var(--acc) 15%,transparent);color:var(--acc)}
+.seg{display:flex;background:var(--fill);border-radius:9px;padding:2px;margin:0 16px 12px;position:sticky;top:calc(env(safe-area-inset-top) + 52px);z-index:9}
+.seg button{flex:1;padding:7px 0;border-radius:7px;font-size:14px;font-weight:600;color:var(--lab2)}
+.seg button.on{background:var(--card);color:var(--lab);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.empty{color:var(--lab2);text-align:center;padding:30px 20px;font-size:15px}
+.src{color:var(--lab3);font-size:12px;text-align:center;padding:16px 20px 30px;line-height:1.6}.src a{color:var(--lab2)}
+/* 審級階梯 */
+.ladder{display:flex;gap:8px;margin:0 16px 12px}
+.step{flex:1;background:var(--card);border-radius:14px;padding:12px;position:relative}
+.step b{display:block;font-size:13px;color:var(--lab2);font-weight:700}.step .s{font-size:16px;font-weight:800;margin-top:2px}.step small{display:block;font-size:12px;color:var(--lab2);margin-top:3px;line-height:1.4}
+.step.now{box-shadow:0 0 0 2px var(--acc) inset}.step.done .s{color:var(--ok)}.step.wait .s{color:var(--lab3)}
+/* 被告表 */
+.def{padding:12px 16px;border-top:.5px solid var(--sep)}.def:first-child{border-top:0}
+.def .n{font-size:17px;font-weight:800;display:flex;align-items:center;gap:8px}.def .rl{font-size:13px;color:var(--lab2);margin-top:2px}
+.def .sen{margin-top:6px;font-size:14.5px;line-height:1.6;white-space:pre-wrap}
+.def .lw{margin-top:4px;font-size:12.5px;color:var(--lab3)}
+/* 時間軸 */
+.tl{position:relative;margin:0 16px 12px;padding-left:18px}
+.tl::before{content:'';position:absolute;left:6px;top:6px;bottom:6px;width:2px;background:var(--sep)}
+.ev{position:relative;background:var(--card);border-radius:12px;padding:10px 12px;margin-bottom:8px}
+.ev::before{content:'';position:absolute;left:-16px;top:15px;width:10px;height:10px;border-radius:50%;background:var(--vio);box-shadow:0 0 0 3px var(--bg)}
+.ev.doc::before{background:var(--acc)}.ev.lv2::before{background:var(--warn)}.ev.lv3::before{background:var(--bad)}
+.ev .d{font-size:12.5px;font-weight:800;color:var(--lab2)}.ev .x{font-size:15px;line-height:1.55;margin-top:2px}.ev .w{font-size:12.5px;color:var(--lab2);margin-top:3px}
+.ev button.q{font-size:12.5px;color:var(--acc);font-weight:700;margin-top:4px}
+.flt{display:flex;gap:6px;flex-wrap:wrap;margin:0 16px 10px}.flt button{font-size:13px;font-weight:700;padding:6px 11px;border-radius:999px;background:var(--fill);color:var(--lab2)}.flt button.on{background:var(--acc);color:#fff}
+/* 關係圖 */
+#gwrap{position:relative;margin:0 16px 10px;background:var(--card);border-radius:14px;overflow:hidden;height:62svh;touch-action:none}
+#gwrap svg{width:100%;height:100%;display:block}
+.glink{stroke-opacity:.55}.glabel{font-size:9.5px;fill:var(--lab2);pointer-events:none}
+.gnode text{font-size:11.5px;font-weight:700;fill:var(--lab);paint-order:stroke;stroke:var(--card);stroke-width:3px;pointer-events:none}
+.legend{display:flex;flex-wrap:wrap;gap:8px 12px;margin:0 16px 10px;font-size:12.5px;color:var(--lab2)}.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}.legend s{display:inline-block;width:16px;height:3px;margin-right:4px;vertical-align:3px;text-decoration:none}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--card);border-radius:16px 16px 0 0;box-shadow:0 -6px 30px rgba(0,0,0,.18);max-height:58svh;overflow:auto;padding:14px 16px calc(env(safe-area-inset-bottom) + 16px);transform:translateY(105%);transition:transform .25s}
+.sheet.on{transform:none}.sheet .x{float:right;font-size:22px;color:var(--lab2);padding:0 4px}
+.sheet h3{font-size:17px;margin-bottom:4px}.sheet .meta{font-size:13px;color:var(--lab2);margin-bottom:8px}
+.quote{border-left:3px solid var(--vio);background:color-mix(in srgb,var(--vio) 8%,transparent);padding:8px 11px;border-radius:8px;font-size:14.5px;line-height:1.7;margin:6px 0}
+.lnk{font-size:13.5px;font-weight:700;color:var(--acc);margin-top:4px;display:inline-block}
+/* 閱讀器 */
+.reader{background:var(--card);border-radius:14px;margin:0 16px 12px;padding:14px 16px;font-size:16px;line-height:1.9;white-space:pre-wrap;word-break:break-all}
+.reader mark{background:color-mix(in srgb,#ffd400 55%,transparent);color:inherit;border-radius:3px}
+.reader mark.cur{background:#ff9f0a;color:#000}
+.search{margin:0 16px 10px;display:flex;gap:8px;align-items:center;background:var(--fill);border-radius:10px;padding:0 10px}
+.search input{flex:1;border:0;background:none;font:inherit;padding:9px 4px;color:var(--lab);outline:none}.search small{color:var(--lab2);font-size:12.5px;white-space:nowrap}.search button{color:var(--acc);font-weight:700;font-size:14px;padding:6px 2px}
+.toc{display:flex;gap:6px;flex-wrap:wrap;margin:0 16px 10px}.toc button{font-size:13px;font-weight:700;padding:5px 10px;border-radius:999px;background:var(--fill);color:var(--acc)}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 30px);transform:translateX(-50%);background:rgba(0,0,0,.82);color:#fff;padding:9px 16px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50}.toast.on{opacity:1}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="sheet" id="sheet"></div>
+<div class="toast" id="toast"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script>
+'use strict';
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS={get(k,d){try{const v=localStorage.getItem('ca_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('ca_'+k,JSON.stringify(v))}catch(e){}}};
+const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),1800)};
+const CHEV='<svg class="chev" viewBox="0 0 8 13"><path d="M1 1l5.5 5.5L1 12" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+/* 加密資料：網址 #k= 帶鑰匙，存本機；資料是公開裁判，但案件屬時政，不讓搜尋引擎與路人直接看到整理結果 */
+(()=>{const m=location.hash.match(/k=([A-Za-z0-9_-]{40,})/);if(m){LS.set('k',m[1]);history.replaceState(null,'',location.pathname)}})();
+async function load(name){try{const r=await fetch('data/'+name+'.json');if(r.ok)return r.json()}catch(e){}
+  const k=LS.get('k',null);if(!k)throw new Error('LOCK');const kb=Uint8Array.from(atob(k.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-k.length%4)%4)),c=>c.charCodeAt(0));
+  const r=await fetch('data/'+name+'.enc',{cache:'no-cache'});if(!r.ok)throw new Error('找不到資料 '+name);const b=new Uint8Array(await r.arrayBuffer());
+  const key=await crypto.subtle.importKey('raw',kb,'AES-GCM',false,['decrypt']);const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12),additionalData:new TextEncoder().encode('cases')},key,b.slice(12));
+  return JSON.parse(await new Response(new Blob([pt]).stream().pipeThrough(new DecompressionStream('gzip'))).text())}
+const C={};const getCase=async n=>C[n]||(C[n]=await load(n));const T={};const getText=async n=>T[n]||(T[n]=await load(n+'_text'));
+/* 路由 */
+let STACK=[['home']];
+function go(v,a){STACK.push([v,a]);render()}function back(){STACK.pop();if(!STACK.length)STACK=[['home']];render()}
+function frame(title,body,{big=false}={}){const cb=STACK.length>1;return `<div class="nav">${cb?`<button class="back" id="bk"><svg width="12" height="20" viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>返回</button>`:'<span style="min-width:64px"></span>'}<div class="ttl">${big?'':esc(title)}</div><div class="r"></div></div>${big?`<div class="big">${esc(title)}</div>`:''}${body}`}
+const V={},A={};
+async function render(){const [v,a]=STACK[STACK.length-1];closeSheet();try{$('#app').innerHTML=await V[v](a)}catch(e){$('#app').innerHTML=frame('案件追蹤',e.message==='LOCK'?'<div class="empty" style="padding-top:60px">這個 App 的資料有加密。<br>請用你的專屬連結打開一次。</div>':`<div class="empty">載入失敗：${esc(e.message)}</div>`,{big:true})}
+  const b=$('#bk');if(b)b.onclick=back;window.scrollTo(0,0);if(A[v])A[v](a)}
+/* ── 首頁：案件清單 ── */
+let CASES=[];
+V.home=async()=>{CASES=await load('index');let h='';for(const c of CASES){const d=await getCase(c.id);const seen=LS.get('seen_'+c.id,[]);const nw=d.docs.filter(x=>!seen.includes(x.jid)).length;const last=d.docs[d.docs.length-1];
+    h+=`<button class="row" data-case="${esc(c.id)}"><span class="t"><b>${esc(c.t)} ${nw&&seen.length?`<span class="pill new">${nw} 新</span>`:''}</b><small>${esc(c.d)}</small><small>最新：${esc(last.date)} ${esc(last.court)} ${esc(last.kind)}・共 ${d.docs.length} 份公開裁判</small></span>${CHEV}</button>`}
+  return frame('案件追蹤',`<div class="sub">每天自動到司法院裁判書系統抓新的裁判，整理成審級、時間軸、人物關係圖。所有內容都連回判決原文。</div><div class="card">${h}</div>
+   <div class="src">資料來源：司法院裁判書系統（公開裁判）。關係圖每一條線都附判決原文引句，經程式逐字比對才收錄。</div>`,{big:true})};
+A.home=()=>$$('[data-case]').forEach(b=>b.onclick=()=>go('case',{id:b.dataset.case,tab:'sum'}));
+/* ── 案件頁 ── */
+const TABS=[['sum','總覽'],['graph','關係圖'],['time','時間軸'],['docs','文件']];
+V.case=async({id,tab})=>{if(!CASES.length)CASES=await load('index');const d=await getCase(id);const c=CASES.find(x=>x.id===id);
+  const seg=`<div class="seg">${TABS.map(([k,t])=>`<button data-tab="${k}" class="${tab===k?'on':''}">${t}</button>`).join('')}</div>`;
+  return frame(c.t,seg+(await TAB[tab](d,id)))};
+A.case=({id,tab})=>{$$('.seg button').forEach(b=>b.onclick=()=>{STACK[STACK.length-1][1]={id,tab:b.dataset.tab};render()});if(TABA[tab])TABA[tab](id);
+  getCase(id).then(d=>LS.set('seen_'+id,d.docs.map(x=>x.jid)))};
+const TAB={},TABA={};
+const LVN=d=>d.type==='us'?['','地區法院','上訴法院','最高法院']:['','一審','二審','三審'];
+function stage(d){const by=lv=>d.docs.filter(x=>x.lv===lv);const j=lv=>by(lv).filter(x=>x.kind==='判決');
+  return [1,2,3].map(lv=>{const ds=by(lv),jj=j(lv);const st=jj.length?'done':ds.length?'now':'wait';
+    const s=jj.length?'已判決':ds.length?'審理中':'尚未繫屬';const main=ds.filter(x=>/上訴|金訴|上更|台上/.test(x.no));const last=ds[ds.length-1];const first=main[0];
+    if(d.type==='us'&&lv===1&&!jj.length){return `<div class="step now"><b>地區法院</b><div class="s">已起訴・審理中</div><small>${esc(d.docs[0].no)}<br>最新動態 ${esc(last.date)}</small></div>`}
+    return `<div class="step ${st}"><b>${LVN(d)[lv]}</b><div class="s">${s}</div><small>${jj.length?esc(jj[jj.length-1].date+' '+jj[jj.length-1].no):last?(first?esc(first.no):'')+'<br>最新動態 '+esc(last.date):''}</small></div>`}).join('')}
+TAB.sum=async(d,id)=>{if(d.type==='us')return sumUS(d,id);const m=d.docs.find(x=>x.jid===d.main);
+  const sent={};const re=/(?:^|[一二三四五六七八九十]+、)\s*([一-鿿]{2,4})(?:[　\s]|：|非公務員|共同|犯|無罪)/g;
+  // 主文依被告分段：「一、甲：…二、乙…」
+  const parts=m.main.split(/(?=[一二三四五六七八九十]{1,3}、)/);for(const p of parts){const mm=p.match(/^[一二三四五六七八九十]{1,3}、\s*([一-鿿]{2,4})/);if(mm)sent[mm[1]]=p.replace(/^[一二三四五六七八九十]{1,3}、\s*/,'')}
+  const defs=m.parties.filter(p=>/被告/.test(p.role));
+  const nodes=(d.graph&&d.graph.nodes)||[];
+  return `<div class="ladder">${stage(d)}</div>
+  <div class="sec"><h2>被告與一審結果</h2><small>${esc(m.court)} ${esc(m.date)} 判決主文</small></div>
+  <div class="card">${defs.map(p=>{const n=nodes.find(x=>x.id===p.name);return `<div class="def"><div class="n">${esc(p.name)}${/無罪/.test(sent[p.name]||'')&&!/處有期/.test(sent[p.name]||'')?'<span class="pill">無罪</span>':''}</div>${n&&n.role?`<div class="rl">${esc(n.role)}</div>`:''}<div class="sen">${esc((sent[p.name]||'（主文未分段）').trim())}</div><div class="lw">辯護人：${esc((p.lawyers||[]).join('、'))}</div>${n?`<button class="lnk" data-who="${esc(p.name)}">看他在關係圖裡的關係 ›</button>`:''}</div>`}).join('')}</div>
+  ${m.parties.filter(p=>/參與人/.test(p.role)).length?`<div class="sec"><h2>參與人（第三人沒收）</h2></div><div class="card">${m.parties.filter(p=>/參與人/.test(p.role)).map(p=>`<div class="def"><div class="n" style="font-size:15.5px">${esc(p.name)}</div><div class="rl">代表人 ${esc(p.rep||'')}</div></div>`).join('')}</div>`:''}
+  <div class="src">主文摘自判決原文。最後檢查：${esc(d.checked||'')}・建檔：${esc(d.built)}</div>`};
+
+function sumUS(d,id){const g=d.graph||{nodes:[],counts:[]};const defs=g.nodes.filter(n=>n.group==='被告');
+  return `<div class="ladder">${stage(d)}</div>
+  <div class="sub">起訴書是檢察官的「指控」，被告在判決確定前推定無罪。下面每一項都連回起訴書英文原文。</div>
+  <div class="sec"><h2>被告</h2><small>${defs.length} 人</small></div>
+  <div class="card">${defs.map(n=>`<div class="def"><div class="n">${esc(n.label||n.id)}</div><div class="rl">${esc(n.role||'')}</div><button class="lnk" data-who="${esc(n.id)}">看他在關係圖裡的關係 ›</button></div>`).join('')||'<div class="empty">整理中</div>'}</div>
+  <div class="sec"><h2>起訴罪名</h2><small>${(g.counts||[]).length} 項</small></div>
+  <div class="card">${(g.counts||[]).map(c=>`<div class="def"><div class="n" style="font-size:15.5px">${esc(c.name)}</div><div class="sen">${esc(c.crime)}</div><div class="lw">${esc(c.law||'')}${c.defendants&&c.defendants.length?'・被告：'+esc(c.defendants.map(x=>(g.nodes.find(n=>n.id===x)||{}).label||x).join('、')):''}</div><button class="lnk" data-jump="${c.pos}">起訴書原文 ›</button></div>`).join('')}</div>
+  <div class="src">來源：美國司法部新聞稿 API（每天掃描）、起訴書 PDF。最後檢查：${esc(d.checked||'')}</div>`}
+TABA.sum=id=>{$$('[data-who]').forEach(b=>b.onclick=()=>{STACK[STACK.length-1][1]={id,tab:'graph',focus:b.dataset.who};render()});$$('#app [data-jump]').forEach(b=>b.onclick=()=>go('read',{id,jid:C[id].main,pos:+b.dataset.jump}))};
+/* 關係圖 */
+const GC={'被告':'#e5484d','共犯（未起訴或另案）':'#e8890c','證人':'#8e8e93','機關':'#2f6bff','公司':'#1f9d55','基金會':'#7e57c2','其他':'#8e8e93'};
+const EC={bribe:'#e5484d',benefit:'#e8890c',money:'#1f9d55',command:'#2f6bff',employ:'#8e8e93',control:'#7e57c2',family:'#d6336c',cooperate:'#c99a1a',position:'#8e8e93',other:'#8e8e93'};
+const EN={bribe:'賄賂',benefit:'圖利',money:'金流',command:'指揮/交辦',employ:'任職',control:'控制/持股',family:'親屬',cooperate:'共謀/合作',position:'職務',other:'其他'};
+TAB.graph=async d=>{if(!d.graph)return '<div class="empty">關係圖整理中</div>';const g=d.graph;
+  const groups=[...new Set(g.nodes.map(n=>n.group))];
+  const sc=LS.get('scope','core');
+  return `<div class="sub" style="padding-top:2px">${g.nodes.length} 個人物／單位、${g.edges.length} 條關係。點人看他所有的關係，點線看判決原文。可以兩指縮放、拖曳。</div>
+  <div class="flt" id="sc">${[['core','核心：被告與賄賂、圖利、交辦'],['money','金流'],['all','全部']].map(([k,t])=>`<button data-s="${k}" class="${sc===k?'on':''}">${t}</button>`).join('')}</div>
+  <div class="flt" id="kf" style="font-size:12px">${[].map(k=>`<button data-k="${k}" class="on"><span style="color:${EC[k]}">●</span> ${EN[k]||k}</button>`).join('')}</div>
+  <div id="gwrap"></div>
+  <div class="legend">${groups.map(x=>`<span><i style="background:${GC[x]||'#8e8e93'}"></i>${esc(x)}</span>`).join('')}</div>
+  <div class="src">${d.graph_dropped?`有 ${d.graph_dropped} 筆整理結果的引句在判決中找不到，已自動剔除。`:'每一條關係的引句都已逐字比對判決原文。'}</div>`};
+TABA.graph=id=>{const d=C[id];if(!d.graph)return;const g=d.graph;const focus=STACK[STACK.length-1][1].focus;
+  const W=$('#gwrap').clientWidth,H=$('#gwrap').clientHeight;
+  const sc=LS.get('scope','core');const defs=new Set(g.nodes.filter(n=>n.group==='被告'||n.group.startsWith('共犯')).map(n=>n.id));
+  const keepE=e=>sc==='all'?true:sc==='money'?['money','bribe'].includes(e.kind):(['bribe','benefit','command','cooperate'].includes(e.kind)&&(defs.has(e.from)||defs.has(e.to)))||(['position','employ','family'].includes(e.kind)&&defs.has(e.from)&&defs.has(e.to));
+  const GE=g.edges.filter(keepE);const used=new Set(GE.flatMap(e=>[e.from,e.to]));if(sc==='core')defs.forEach(x=>used.add(x));if(focus)used.add(focus);
+  const nodes=g.nodes.filter(n=>used.has(n.id)).map(n=>({...n})),deg={};GE.forEach(e=>{deg[e.from]=(deg[e.from]||0)+1;deg[e.to]=(deg[e.to]||0)+1});
+  let on=new Set(g.edges.map(e=>e.kind));
+  $$('#sc button').forEach(b=>b.onclick=()=>{LS.set('scope',b.dataset.s);render()});
+  const svg=d3.select('#gwrap').append('svg').attr('viewBox',[0,0,W,H]);const root=svg.append('g');
+  svg.append('defs').selectAll('marker').data(Object.keys(EC)).join('marker').attr('id',k=>'m-'+k).attr('viewBox','0 0 10 10').attr('refX',20).attr('refY',5).attr('markerWidth',6).attr('markerHeight',6).attr('orient','auto').append('path').attr('d','M0 0L10 5L0 10z').attr('fill',k=>EC[k]);
+  let ZK=1,HI=null;const zoom=d3.zoom().scaleExtent([.2,5]).on('zoom',e=>{root.attr('transform',e.transform);ZK=e.transform.k;const fs=12/Math.min(1,ZK);root.selectAll('.gnode text').style('font-size',fs+'px');root.selectAll('.glabel').style('font-size',(10/Math.min(1,ZK))+'px');LT.style('display',ZK>1.4||HI?null:'none')});svg.call(zoom);
+  const links=GE.map((e,i)=>({...e,i,source:e.from,target:e.to}));
+  const sim=d3.forceSimulation(nodes).force('link',d3.forceLink(links).id(n=>n.id).distance(95).strength(.5)).force('charge',d3.forceManyBody().strength(nodes.length>40?-520:-330)).force('center',d3.forceCenter(W/2,H/2)).force('collide',d3.forceCollide(nodes.length>40?40:30)).force('x',d3.forceX(W/2).strength(.09)).force('y',d3.forceY(H/2).strength(.13));
+  const L=root.append('g').selectAll('line').data(links).join('line').attr('class','glink').attr('stroke',e=>EC[e.kind]||'#999').attr('stroke-width',2).attr('marker-end',e=>`url(#m-${e.kind})`).style('cursor','pointer').on('click',(ev,e)=>edgeSheet(id,e));
+  const LT=root.append('g').selectAll('text').data(links).join('text').attr('class','glabel').attr('text-anchor','middle').text(e=>(e.rel||'').slice(0,8));
+  const N=root.append('g').selectAll('g').data(nodes).join('g').attr('class','gnode').style('cursor','pointer').call(d3.drag().on('start',(ev,n)=>{if(!ev.active)sim.alphaTarget(.2).restart();n.fx=n.x;n.fy=n.y}).on('drag',(ev,n)=>{n.fx=ev.x;n.fy=ev.y}).on('end',(ev,n)=>{if(!ev.active)sim.alphaTarget(0);n.fx=null;n.fy=null})).on('click',(ev,n)=>nodeSheet(id,n.id,hi));
+  N.append('circle').attr('r',n=>8+Math.min(10,(deg[n.id]||0)*1.2)).attr('fill',n=>GC[n.group]||'#8e8e93').attr('stroke','var(--card)').attr('stroke-width',2);
+  N.append('text').attr('dy',n=>-12-Math.min(10,(deg[n.id]||0)*1.2)).attr('text-anchor','middle').text(n=>{const t=n.label||n.id;return t.length>9?t.slice(0,8)+'…':t});
+  const draw=()=>{L.attr('x1',e=>e.source.x).attr('y1',e=>e.source.y).attr('x2',e=>e.target.x).attr('y2',e=>e.target.y);LT.attr('x',e=>(e.source.x+e.target.x)/2).attr('y',e=>(e.source.y+e.target.y)/2-3);N.attr('transform',n=>`translate(${n.x},${n.y})`)};
+  sim.stop();for(let i=0;i<320;i++)sim.tick();draw();sim.on('tick',draw);
+  const xs=nodes.map(n=>n.x),ys=nodes.map(n=>n.y);const x0=Math.min(...xs)-40,x1=Math.max(...xs)+40,y0=Math.min(...ys)-40,y1=Math.max(...ys)+30;
+  const k=Math.min(2,W/(x1-x0),H/(y1-y0));zoom.transform(svg,d3.zoomIdentity.translate(W/2-k*(x0+x1)/2,H/2-k*(y0+y1)/2).scale(k));
+  const kinds=[...new Set(links.map(e=>e.kind))];document.getElementById('kf').innerHTML=kinds.map(k=>`<button data-k="${k}" class="on"><span style="color:${EC[k]}">●</span> ${EN[k]||k} ${links.filter(e=>e.kind===k).length}</button>`).join('');
+  function hi(who){HI=who;LT.style('display',ZK>1.4||who?null:'none');const nb=new Set([who]);links.forEach(e=>{if(e.source.id===who)nb.add(e.target.id);if(e.target.id===who)nb.add(e.source.id)});
+    N.style('opacity',n=>!who||nb.has(n.id)?1:.15);L.style('opacity',e=>(!who||e.source.id===who||e.target.id===who)&&on.has(e.kind)?1:who?.06:on.has(e.kind)?1:0);LT.style('opacity',e=>(!who||e.source.id===who||e.target.id===who)&&on.has(e.kind)?1:0)}
+  $$('#kf button').forEach(b=>b.onclick=()=>{b.classList.toggle('on');on=new Set($$('#kf button.on').map(x=>x.dataset.k));hi(HI)});LT.style('display','none');
+  if(focus)setTimeout(()=>{hi(focus);nodeSheet(id,focus,hi)},900)};
+function sheet(h){const s=$('#sheet');s.innerHTML=`<button class="x" id="shx">×</button>`+h;s.classList.add('on');$('#shx').onclick=closeSheet}
+function closeSheet(){const s=$('#sheet');if(s)s.classList.remove('on')}
+function edgeSheet(id,e){const s=e.source.id||e.from,t=e.target.id||e.to;sheet(`<h3>${esc(s)} → ${esc(t)}</h3><div class="meta">${esc(e.rel)}${e.amount?'・'+esc(e.amount):''}${e.date?'・'+esc(e.date):''}${e.law?'<br>'+esc(e.law):''}</div><div class="quote">${esc(e.q)}</div>${e.zh?`<div style="font-size:14px;line-height:1.7;color:var(--lab2)">中譯：${esc(e.zh)}</div>`:''}<button class="lnk" data-jump="${e.pos}">在原文中打開 ›</button>`);bindJump(id)}
+function nodeSheet(id,who,hi){const g=C[id].graph;const n=g.nodes.find(x=>x.id===who);hi&&hi(who);
+  const es=g.edges.filter(e=>e.from===who||e.to===who);
+  sheet(`<h3>${esc(n.label||n.id)}</h3><div class="meta">${esc(n.role||'')}・${esc(n.group||'')}</div>${n.q?`<div class="quote">${esc(n.q)}</div>`:''}
+   <div style="font-weight:800;margin:10px 0 4px">${es.length} 條關係</div>${es.map(e=>`<div style="padding:8px 0;border-top:.5px solid var(--sep)"><b>${esc(e.from)} → ${esc(e.to)}</b>　<span style="color:${EC[e.kind]}">${esc(e.rel)}</span>${e.amount?`<span class="pill" style="margin-left:6px">${esc(e.amount)}</span>`:''}<div class="quote">${esc(e.q)}</div>${e.zh?`<div style="font-size:14px;line-height:1.7;color:var(--lab2)">中譯：${esc(e.zh)}</div>`:''}<button class="lnk" data-jump="${e.pos}">原文 ›</button></div>`).join('')}`);bindJump(id)}
+function bindJump(id){$$('#sheet [data-jump]').forEach(b=>b.onclick=()=>{const d=C[id];closeSheet();go('read',{id,jid:d.main,pos:+b.dataset.jump})})}
+/* 時間軸：事實事件＋法院文書 */
+TAB.time=async d=>{const f=LS.get('tf','all');
+  const pd=s=>{let m=String(s).match(/(\d{2,3})年(?:(\d{1,2})月)?(?:(\d{1,2})日)?/);if(m)return (+m[1])*10000+(+(m[2]||0))*100+(+(m[3]||0));m=String(s).match(/(\d{4})(?:[-.\/](\d{1,2}))?(?:[-.\/](\d{1,2}))?/);return m?(+m[1])*10000+(+(m[2]||0))*100+(+(m[3]||0)):0};
+  const ev=((d.graph&&d.graph.events)||[]).map(e=>({k:pd(e.date),d:e.date,x:e.text,w:(e.who||[]).join('、'),q:e.q,pos:e.pos,t:'fact'}));
+  const dc=d.docs.map(z=>{const [y,m,dd]=z.date.split('.');return {k:+y*10000+ +m*100+ +dd,d:'民國'+z.date,x:d.type==='us'?`${z.court}｜${z.kind}：${z.no}`:`${z.court} ${z.no} ${z.kind}：${z.main.replace(/\s+/g,' ').slice(0,90)}${z.main.length>90?'…':''}`,w:z.cause,jid:z.jid,t:'doc',lv:z.lv}});
+  let all=[...ev,...dc].filter(x=>f==='all'||x.t===f).sort((a,b)=>a.k-b.k);
+  return `<div class="flt" id="tf">${[['all','全部'],['fact','案情事實'],['doc','法院程序']].map(([k,t])=>`<button data-f="${k}" class="${f===k?'on':''}">${t}</button>`).join('')}</div>
+  <div class="tl">${all.map(x=>`<div class="ev ${x.t==='doc'?'doc lv'+x.lv:''}"><div class="d">${esc(x.d)}</div><div class="x">${esc(x.x)}</div>${x.w?`<div class="w">${esc(x.w)}</div>`:''}${x.t==='fact'?`<button class="q" data-jump="${x.pos}">判決原文 ›</button>`:`<button class="q" data-doc="${esc(x.jid)}">打開這份裁定／判決 ›</button>`}</div>`).join('')}</div>`};
+TABA.time=id=>{$$('#tf button').forEach(b=>b.onclick=()=>{LS.set('tf',b.dataset.f);render()});
+  $$('[data-jump]').forEach(b=>b.onclick=()=>go('read',{id,jid:C[id].main,pos:+b.dataset.jump}));$$('[data-doc]').forEach(b=>b.onclick=()=>go('read',{id,jid:b.dataset.doc}))};
+/* 文件清單 */
+TAB.docs=async(d)=>{const seen=LS.get('seen_'+d.case,[]);const by=[1,2,3].map(lv=>[lv,d.docs.filter(x=>x.lv===lv).slice().reverse()]).filter(x=>x[1].length);
+  return by.map(([lv,ds])=>`<div class="sec"><h2>${(d.type==='us'?['','地區法院・起訴書與司法部新聞稿','上訴法院','最高法院']:['','一審・地方法院','二審・高等法院','三審・最高法院'])[lv]}</h2><small>${ds.length} 份</small></div><div class="card">${ds.map(z=>`<button class="row" data-doc="${esc(z.jid)}"><span class="t"><b style="font-size:15px">${esc(z.date)} ${esc(z.no)} ${esc(z.kind)} ${seen.length&&!seen.includes(z.jid)?'<span class="pill new">新</span>':''}</b><small>${esc(z.cause)}・${esc(z.main.replace(/\s+/g,' ').slice(0,70))}</small></span>${CHEV}</button>`).join('')}</div>`).join('')
+   +(d.hidden.length?`<div class="sec"><h2>未公開全文</h2><small>${d.hidden.length} 份</small></div><div class="card pad" style="font-size:13.5px;line-height:1.7;color:var(--lab2)">${d.hidden.map(esc).join('<br>')}</div>`:'')};
+TABA.docs=id=>$$('[data-doc]').forEach(b=>b.onclick=()=>go('read',{id,jid:b.dataset.doc}));
+/* 閱讀器：全文＋搜尋＋目錄 */
+V.read=async({id,jid,pos})=>{const d=await getCase(id);const z=d.docs.find(x=>x.jid===jid);const tx=(await getText(id))[jid]||'';
+  const marks=[['主　文','主文'],['事　實','事實'],['犯罪事實','犯罪事實'],['理　由','理由'],['據上論斷','據上論斷'],['附表','附表']].map(([k,t])=>[t,tx.indexOf(k)]).filter(x=>x[1]>=0);
+  return frame(z.no,`<div class="sub" style="padding-top:2px">${esc(z.court)}・${esc(z.date)}・${esc(z.kind)}・${esc(z.cause)}</div>
+   <div class="search"><input id="q" placeholder="在這份裡搜尋（人名、金額、條號）" enterkeyhint="search"><small id="qn"></small><button id="qp">↑</button><button id="qx">↓</button></div>
+   <div class="toc">${marks.map(([t,i])=>`<button data-at="${i}">${t}</button>`).join('')}<a class="lnk" style="margin-left:auto" href="${esc(z.url)}" target="_blank" rel="noopener">司法院原頁 ›</a></div>
+   <div class="reader" id="rd"></div>`)};
+A.read=async({id,jid,pos})=>{const tx=(await getText(id))[jid]||'';const NX=[...tx].map(c=>{const n=c.normalize('NFKC');return n.length===1?n:c}).join('');const rd=$('#rd');const d=C[id];const nodes=new Set(((d.graph||{}).nodes||[]).map(n=>n.id));
+  const paint=(q,cur)=>{let h='';if(pos!=null&&pos>=0&&!q){const g=d.graph;const it=[...(g?g.edges:[]),...(g?g.events:[]),...(g?g.nodes:[])].find(x=>x.pos===pos);const L=it?it.q.length:0;h=esc(tx.slice(0,pos))+'<mark class="cur" id="hit">'+esc(tx.slice(pos,pos+L))+'</mark>'+esc(tx.slice(pos+L))}
+    else if(q){q=q.normalize('NFKC');let i=0,n=0,k;h='';while((k=NX.indexOf(q,i))>=0){h+=esc(tx.slice(i,k))+`<mark ${n===cur?'class="cur" id="hit"':''}>${esc(tx.slice(k,k+q.length))}</mark>`;i=k+q.length;n++}h+=esc(tx.slice(i));$('#qn').textContent=n?`${cur+1}/${n}`:'找不到';return n}
+    else h=esc(tx);rd.innerHTML=h;return 0};
+  paint();const hit=$('#hit');if(hit)setTimeout(()=>hit.scrollIntoView({block:'center'}),60);
+  let cur=0,tot=0;const run=()=>{tot=paint($('#q').value.trim(),cur);const h=$('#hit');if(h)h.scrollIntoView({block:'center'})};
+  $('#q').oninput=()=>{cur=0;pos=null;run()};$('#qx').onclick=()=>{if(tot){cur=(cur+1)%tot;run()}};$('#qp').onclick=()=>{if(tot){cur=(cur-1+tot)%tot;run()}};
+  $$('[data-at]').forEach(b=>b.onclick=()=>{pos=null;$('#q').value='';paint();const at=+b.dataset.at;const r=document.createRange();let acc=0,node=null,off=0;const w=document.createTreeWalker(rd,NodeFilter.SHOW_TEXT);while(w.nextNode()){const t=w.currentNode;if(acc+t.length>=at){node=t;off=at-acc;break}acc+=t.length}if(node){r.setStart(node,off);const rect=r.getBoundingClientRect();window.scrollTo({top:window.scrollY+rect.top-120})}})};
+render();
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>

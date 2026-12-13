@@ -96,6 +96,14 @@ async function load(name){try{const r=await fetch('data/'+name+'.json');if(r.ok)
   const r=await fetch('data/'+name+'.enc',{cache:'no-cache'});if(!r.ok)throw new Error('找不到資料 '+name);const b=new Uint8Array(await r.arrayBuffer());
   const key=await crypto.subtle.importKey('raw',kb,'AES-GCM',false,['decrypt']);const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12),additionalData:new TextEncoder().encode('cases')},key,b.slice(12));
   return JSON.parse(await new Response(new Blob([pt]).stream().pipeThrough(new DecompressionStream('gzip'))).text())}
+/* 自己的雲端（她的 Google Apps Script）：搜尋美國案卷、新增/停止追蹤。憑證由鑰匙在手機上算出，不寫在網頁裡 */
+const GAS='https://script.google.com/macros/s/AKfycbxFHG-L4r0NOBb-F5YppiGBvi_8CU12SbP8AN6rsVunarxgXW5_ZWaYfE_c4Ymb1kGggA/exec';
+async function gasTok(){const k=LS.get('k',null);if(!k)throw new Error('LOCK');const kb=Uint8Array.from(atob(k.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-k.length%4)%4)),c=>c.charCodeAt(0));
+  const key=await crypto.subtle.importKey('raw',kb,{name:'HMAC',hash:'SHA-256'},false,['sign']);const sig=new Uint8Array(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode('cases-gas')));
+  return btoa(String.fromCharCode(...sig)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'').slice(0,32)}
+async function gas(a,q={}){const u=new URL(GAS);u.searchParams.set('a',a);u.searchParams.set('t',await gasTok());for(const[k,v]of Object.entries(q))u.searchParams.set(k,v);
+  let r;try{r=await fetch(u,{cache:'no-store'})}catch(e){throw new Error('連不上雲端，請確認網路後再試')}
+  if(!r.ok)throw new Error('雲端回應 '+r.status);const j=await r.json();if(!j.ok)throw new Error(j.err||'雲端錯誤');return j}
 const C={};const getCase=async n=>C[n]||(C[n]=await load(n));const T={};const getText=async n=>T[n]||(T[n]=await load(n+'_text'));
 /* 路由 */
 let STACK=[['home']];
@@ -106,11 +114,38 @@ async function render(){const [v,a]=STACK[STACK.length-1];closeSheet();try{$('#a
   const b=$('#bk');if(b)b.onclick=back;window.scrollTo(0,0);if(A[v])A[v](a)}
 /* ── 首頁：案件清單 ── */
 let CASES=[];
-V.home=async()=>{CASES=await load('index');let h='';for(const c of CASES){const d=await getCase(c.id);const seen=LS.get('seen_'+c.id,[]);const nw=d.docs.filter(x=>!seen.includes(x.jid)).length;const last=d.docs[d.docs.length-1];
+V.home=async()=>{CASES=await load('index');let h='';for(const c of CASES){const d=await getCase(c.id);const seen=LS.get('seen_'+c.id,[]);const nw=d.docs.filter(x=>!seen.includes(x.jid)).length;const last=d.docs[d.docs.length-1]||{date:'',court:'',kind:'尚無文件'};
     h+=`<button class="row" data-case="${esc(c.id)}"><span class="t"><b>${esc(c.t)} ${nw&&seen.length?`<span class="pill new">${nw} 新</span>`:''}</b><small>${esc(c.d)}</small><small>最新：${esc(last.date)} ${esc(last.court)} ${esc(last.kind)}・共 ${d.docs.length} 份公開裁判</small></span>${CHEV}</button>`}
   return frame('案件追蹤',`<div class="sub">每天自動到司法院裁判書系統抓新的裁判，整理成審級、時間軸、人物關係圖。所有內容都連回判決原文。</div><div class="card">${h}</div>
+   <div class="sec"><h2>我新增的追蹤</h2><small id="usrst">讀取中…</small></div><div class="card" id="usr"></div>
+   <div class="card"><button class="row" id="addc"><span class="t"><b style="color:var(--acc)">＋ 追蹤新的美國案件</b><small>輸入當事人姓名或關鍵字，從美國聯邦法院公開案卷挑選</small></span>${CHEV}</button></div>
    <div class="src">資料來源：司法院裁判書系統（公開裁判）。關係圖每一條線都附判決原文引句，經程式逐字比對才收錄。</div>`,{big:true})};
-A.home=()=>$$('[data-case]').forEach(b=>b.onclick=()=>go('case',{id:b.dataset.case,tab:'sum'}));
+A.home=()=>{$$('[data-case]').forEach(b=>b.onclick=()=>go('case',{id:b.dataset.case,tab:'sum'}));$('#addc').onclick=()=>go('add',{});
+  gas('list').then(j=>{const built=new Set(CASES.map(c=>c.id));$('#usrst').textContent=j.cases.length?j.cases.length+' 件':'';
+    $('#usr').innerHTML=j.cases.length?j.cases.slice().reverse().map(c=>`<button class="row" data-live="${esc(c.id)}"><span class="t"><b>${esc(c.name)} ${built.has(c.id)?'':'<span class="pill">今晚整理</span>'}</b><small>${c.dockets.length} 個案卷・${esc(new Date(c.at).toLocaleDateString('sv'))} 起追蹤${built.has(c.id)?'・已整理成審級、時間軸、關係圖':'・現在可先看即時案卷'}</small></span>${CHEV}</button>`).join(''):'<div class="empty" style="padding:18px">還沒有。按下面「＋ 追蹤新的美國案件」開始。</div>';
+    $$('[data-live]').forEach(b=>b.onclick=()=>{const c=j.cases.find(x=>x.id===b.dataset.live);built.has(c.id)?go('case',{id:c.id,tab:'sum'}):go('live',{c})})})
+  .catch(e=>{$('#usrst').textContent='';$('#usr').innerHTML=`<div class="empty" style="padding:18px">${esc(e.message)}</div>`})};
+/* ── 新增追蹤：搜尋 → 勾案卷 → 命名 ── */
+const INP='font:inherit;padding:10px 12px;border-radius:10px;border:0;background:var(--fill);color:var(--lab)';
+V.add=async()=>frame('追蹤新案件',`<div class="sub">輸入當事人姓名、公司或關鍵字（英文），即時搜尋美國聯邦法院的公開案卷（CourtListener／RECAP）。勾選要追的案卷後加入，雲端每天自動抓新文件與全文。</div>
+  <div class="card pad"><form id="sf" style="display:flex;gap:8px"><input id="sq" enterkeyhint="search" placeholder="例：Liaw、Tesla、SEC" autocomplete="off" style="flex:1;min-width:0;${INP}"><button style="background:var(--acc);color:#fff;border-radius:10px;padding:0 16px;font-weight:600">搜尋</button></form></div>
+  <div id="sr"></div>`);
+A.add=()=>{const f=$('#sf'),q=$('#sq');f.onsubmit=async ev=>{ev.preventDefault();q.blur();const v=q.value.trim();if(!v)return;$('#sr').innerHTML='<div class="empty">搜尋中…（約 5–15 秒）</div>';
+  try{const j=await gas('search',{q:v});const G=(j.dockets||[]).sort((a,b)=>b.last.localeCompare(a.last));if(!G.length){$('#sr').innerHTML='<div class="empty">找不到近期有公開文件的案卷。換個寫法試試（英文姓名、公司全名）。</div>';return}
+    $('#sr').innerHTML=`<div class="sec"><h2>找到 ${G.length} 個案卷</h2><small>勾選要追的</small></div><div class="card">${G.map(g=>`<label class="row" style="cursor:pointer"><input type="checkbox" value="${esc(g.docket)}" style="width:22px;height:22px;flex:none;accent-color:var(--acc)"><span class="t"><b style="font-size:15px">${esc(g.title)}</b><small>${esc(g.court)}・最近文件 ${esc(g.last)}・近期 ${g.n} 份</small>${g.sample?`<small style="color:var(--lab3)">${esc(g.sample.slice(0,120))}…</small>`:''}</span></label>`).join('')}</div>
+      <div class="card pad"><div style="font-size:13px;color:var(--lab2);margin-bottom:6px">案件名稱（自己看得懂就好）</div><input id="nm" value="${esc(v)}" style="width:100%;${INP}"><button id="go" style="margin-top:12px;width:100%;background:var(--acc);color:#fff;border-radius:12px;padding:12px;font-weight:700">開始追蹤</button></div>
+      <div class="src">資料來源：CourtListener（Free Law Project）公開 RSS。只列近期有新文件的案卷。</div>`;
+    $('#go').onclick=async()=>{const ds=$$('#sr input[type=checkbox]:checked').map(x=>x.value);if(!ds.length){toast('先勾選至少一個案卷');return}const nm=$('#nm').value.trim()||v;
+      $('#go').disabled=true;$('#go').textContent='加入中…';try{const r=await gas('add',{name:nm,kw:v,dockets:ds.join(',')});toast('已開始追蹤');STACK=[['home'],['live',{c:r.case}]];render()}catch(e){toast(e.message);$('#go').disabled=false;$('#go').textContent='開始追蹤'}}}
+  catch(e){$('#sr').innerHTML=`<div class="empty">${esc(e.message)}</div>`}}};
+/* ── 即時案卷（還沒進每日整理前先看） ── */
+V.live=async({c})=>frame(c.name,`<div class="sub">${c.dockets.length} 個案卷・${esc(new Date(c.at).toLocaleDateString('sv'))} 起追蹤。下面是法院即時公開的文件清單；雲端每天會抓全文，整理成審級、時間軸與關係圖。</div><div id="lv"><div class="empty">讀取案卷中…</div></div>
+  <div class="card"><button class="row" id="stop"><span class="t"><b style="color:var(--bad)">停止追蹤</b></span></button></div>`);
+A.live=async({c})=>{$('#stop').onclick=async()=>{if(!confirm('停止追蹤「'+c.name+'」？'))return;try{await gas('del',{id:c.id});toast('已停止');STACK=[['home']];render()}catch(e){toast(e.message)}};
+  const parts=await Promise.all(c.dockets.map(async d=>{try{const j=await gas('docket',{id:d});const es=j.entries||[];
+      return `<div class="sec"><h2 style="font-size:17px">${esc((es[0]||{}).title||'案卷 '+d)}</h2><small>${esc((es[0]||{}).court||'')}</small></div><div class="card">${es.length?es.map(e=>`<a class="row" href="${esc(e.url)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none"><span class="t"><b style="font-size:15px">${esc(e.date)}${e.doc?'・文件 '+esc(e.doc):''}</b>${e.snip?`<small>${esc(e.snip.slice(0,160))}</small>`:'<small>全文尚未公開（法院只列了目錄）</small>'}</span>${CHEV}</a>`).join(''):'<div class="empty" style="padding:16px">近期沒有新文件</div>'}</div>`}
+    catch(e){return `<div class="empty">案卷 ${esc(d)}：${esc(e.message)}</div>`}}));
+  const el=$('#lv');if(el)el.innerHTML=parts.join('')+'<div class="src">資料來源：CourtListener（Free Law Project）公開 RSS，點文件開啟 CourtListener 原頁。</div>'};
 /* ── 案件頁 ── */
 const TABS=[['sum','總覽'],['graph','關係圖'],['time','時間軸'],['docs','文件']];
 V.case=async({id,tab})=>{if(!CASES.length)CASES=await load('index');const d=await getCase(id);const c=CASES.find(x=>x.id===id);

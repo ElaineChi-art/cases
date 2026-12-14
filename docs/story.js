@@ -74,6 +74,7 @@
   .ptl .it:first-of-type .ln:before{top:7px}
   .ptl .it .tx{font-size:14.5px;line-height:1.6;padding:2px 0 10px 4px;font-family:${FONT}}
   .ptl .it:active .tx{background:var(--fill)}
+  .seg{background:linear-gradient(var(--fill),var(--fill)),var(--bg);box-shadow:0 -10px 0 8px var(--bg),0 6px 10px -6px rgba(0,0,0,.12)}
   .qk{margin:0 16px 12px;background:var(--card);border-radius:14px;padding:14px 16px 12px}
   .qk .lb{font-size:12px;font-weight:800;color:var(--acc);letter-spacing:.06em}
   .qk .one{font-size:16.5px;line-height:1.7;font-weight:700;margin:4px 0 10px;font-family:${FONT}}
@@ -82,6 +83,9 @@
   .qk .keys{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 4px}
   .qk .keys button{text-align:left;border:.5px solid var(--sep);border-radius:10px;padding:7px 9px;background:var(--card)}
   .qk .keys .v{display:block;font-size:15px;font-weight:800;line-height:1.35;color:var(--lab);font-family:${FONT}}
+  .qk .keys button:last-child:nth-child(odd){grid-column:1/-1}
+  .qk tr.more{display:none}.qk.open tr.more{display:table-row}
+  .qk .mbtn{display:block;width:100%;text-align:center;font-size:13.5px;font-weight:700;color:var(--acc);padding:9px 0 2px}
   .qk .keys .k{display:block;font-size:11.5px;color:var(--lab2);margin-top:2px}
   .qk table{width:100%;border-collapse:collapse;margin-top:8px;font-size:13.5px;line-height:1.5}
   .qk th{font-size:11.5px;color:var(--lab2);text-align:left;font-weight:700;padding:4px 4px;border-bottom:1px solid var(--lab)}
@@ -461,7 +465,7 @@
     if (Q) h += `<div class="qk"><div class="lb">重點速覽</div><div class="one">${esc(Q.one || '')}</div>
       ${Q.now ? `<div class="now"><b>現況</b><span>${esc(Q.now)}${refQ(Q, 'q')}</span></div>` : ''}
       ${(Q.keys || []).length ? `<div class="keys">${Q.keys.map(k => `<button data-ss="${reg(k)}"><span class="v">${esc(k.v)}</span><span class="k">${esc(k.k)}</span></button>`).join('')}</div>` : ''}
-      ${(Q.people || []).length ? `<table><tr><th>${us ? '被告／關係人' : '被告'}</th><th>${us ? '起訴／現況' : '各審結果'}</th></tr>${Q.people.map(p => `<tr data-ss="${reg(p)}"><td class="n">${esc(p.name)}<small>${esc(p.role || '')}</small></td><td>${esc(p.result || '')}</td></tr>`).join('')}</table>` : ''}
+      ${(Q.people || []).length ? `<table><tr><th>${us ? '被告／關係人' : '被告'}</th><th>${us ? '起訴／現況' : '各審結果'}</th></tr>${Q.people.map((p, i) => `<tr data-ss="${reg(p)}"${i >= 5 ? ' class="more"' : ''}><td class="n">${esc(p.name)}<small>${esc(p.role || '')}</small></td><td>${esc(p.result || '')}</td></tr>`).join('')}</table>${Q.people.length > 5 ? `<button class="mbtn" data-qkm>顯示全部 ${Q.people.length} 位被告 ▾</button>` : ''}` : ''}
       </div>`;
     h += `<div class="ladder">${stage(d)}</div>`;
     if (I.length) h += `<div class="idx"><h3>${us ? '程序索引' : '歷審索引'}</h3>${I.map((x, i) => `<button data-ins="${i}"><span class="dt">${esc(x.date || '')}</span><span class="hd"><span class="lv ${LVC(x.lv)}">${esc(x.lv)}</span>${esc(x.head || x.title)}</span></button>`).join('')}</div>`;
@@ -482,6 +486,7 @@
   TABA.sum = (id) => {
     const d = C[id]; if (!(d.story && (d.story.sections || []).length)) return prevSumA && prevSumA(id);
     $$('[data-ss]').forEach(b => b.onclick = () => openQ(id, window.__ss[+b.dataset.ss]));
+    { const mb = $('[data-qkm]'); if (mb) mb.onclick = () => { const q = mb.closest('.qk'); q.classList.toggle('open'); mb.dataset.t = mb.dataset.t || mb.textContent; mb.textContent = q.classList.contains('open') ? '收合 ▴' : mb.dataset.t } }
     $$('[data-ins]').forEach(b => b.onclick = () => { const el = $('#ins' + b.dataset.ins); if (el) window.scrollTo({ top: el.getBoundingClientRect().top + scrollY - 150, behavior: 'smooth' }) });
     $$('#app [data-tabgo]').forEach(b => b.onclick = () => { STACK[STACK.length - 1][1] = { id, tab: b.dataset.tabgo }; render() });
     const fc = $('[data-figc]'); if (fc) fc.onclick = () => fullscreen(id, d.story.chart, d.story.chart.title || '關係圖');

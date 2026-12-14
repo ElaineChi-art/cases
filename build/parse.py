@@ -37,6 +37,47 @@ def statutes(t):
         k = f"{'刑法' if m.group(1) == '中華民國刑法' else m.group(1)} §{m.group(2)}{'-' + m.group(3) if m.group(3) else ''}"
         c[k] = c.get(k, 0) + 1
     return sorted(c.items(), key=lambda x: -x[1])[:12]
+def verify(g, docs, main):
+    """每筆整理結果的引句 q 必須逐字出現在某份原始文件（先找 src 指定的文件、再找主文件、再找其他）；找不到就剔除。
+    通過者記下 jid 與 pos，App 的「原文」按鈕會打開那份文件的那個位置。"""
+    by = {z['jid']: z['text'] for z in docs}
+    order = [main] + [z['jid'] for z in docs if z['jid'] != main]
+    import unicodedata
+    sq = lambda t: re.sub(r'\s+', ' ', unicodedata.normalize('NFKC', t))
+    bad = []
+    for k in ('nodes', 'edges', 'events', 'counts'):
+        keep = []
+        for it in g.get(k, []):
+            q = it.get('q', '')
+            hit = None
+            if q:
+                src = it.get('src') or it.get('jid')
+                cand = ([src] if src in by else []) + order
+                for j in cand:
+                    if q in by[j]: hit = (j, by[j].find(q)); break
+                if not hit:
+                    for j in cand:
+                        t = sq(by[j]); qq = sq(q)
+                        if qq in t: hit = (j, -1); break
+            if hit: it['jid'], it['pos'] = hit; keep.append(it)
+            else: bad.append((k, q[:40]))
+        g[k] = keep
+    b = g.get('brief') or {}
+    for k in ('amounts', 'issues'):
+        keep = []
+        for it in b.get(k, []):
+            q = it.get('q', ''); hit = None
+            for j in order:
+                if q and q in by[j]: hit = (j, by[j].find(q)); break
+            if not hit and q:
+                for j in order:
+                    if sq(q) in sq(by[j]): hit = (j, -1); break
+            if hit or not q: it['jid'], it['pos'] = hit or (None, -1); keep.append(it)
+            else: bad.append(('brief.' + k, q[:40]))
+        if k in b: b[k] = keep
+    if bad: print('引句對不上、已剔除：', len(bad), bad[:5])
+    return bad
+
 def build(case):
     d = os.path.join(ROOT, 'raw', case); idx = json.load(open(os.path.join(d, '_index.json')))
     docs = []
@@ -61,15 +102,7 @@ def build(case):
            'docs': docs, 'hidden': hidden}
     src = os.path.join(ROOT, 'data_src', f'{case}_main.json')
     if os.path.exists(src):
-        g = json.load(open(src)); mt = next((z['text'] for z in docs if z['jid'] == idx['main']), '')
-        ok = lambda q: bool(q) and q in mt
-        bad = []
-        for k in ('nodes', 'edges', 'events', 'counts'):
-            keep = []
-            for it in g.get(k, []):
-                if ok(it.get('q', '')): it['pos'] = mt.find(it['q']); keep.append(it)
-                else: bad.append((k, it.get('q', '')[:40]))
-            g[k] = keep
+        g = json.load(open(src)); bad = verify(g, docs, idx['main'])
         ids = {n['id'] for n in g['nodes']}
         g['edges'] = [e for e in g['edges'] if e['from'] in ids and e['to'] in ids]
         out['graph'] = g; out['graph_dropped'] = len(bad)
@@ -87,12 +120,16 @@ def build_us(case):
     docs = []; prs = [json.load(open(f)) for f in glob.glob(os.path.join(d, 'pr_*.json'))]
     fmt = lambda ts: datetime.datetime.utcfromtimestamp(ts).strftime('%Y.%m.%d')
     first = min([p['date'] for p in prs] or [0])
+    cfg = CFG_ALL.get(case, {})
     ind = os.path.join(ROOT, 'data_src', f'{case}_indictment.json')
     if os.path.exists(ind):
         t = json.load(open(ind))['text']
-        docs.append({'jid': 'indictment', 'court': '紐約南區聯邦地區法院（SDNY）', 'lv': 1, 'no': 'S2 26 Cr. 100 (ER)', 'kind': '起訴書（取代起訴書）',
-                     'date': fmt(first) if first else '', 'd8': fmt(first).replace('.', '') if first else '', 'cause': 'Superseding Indictment',
-                     'main': '起訴罪名見關係圖「罪名」；此為起訴書（指控），尚未經法院認定。', 'parties': [], 'laws': [], 'url': 'https://www.justice.gov/sites/default/files/2026-12/shao_indictment.pdf', 'att': [], 'text': t})
+        docs.append({'jid': 'indictment', 'court': cfg.get('court', '紐約南區聯邦地區法院（SDNY）'), 'lv': 1, 'no': cfg.get('no', 'S2 26 Cr. 100 (ER)'), 'kind': cfg.get('ind_kind', '起訴書（取代起訴書）'),
+                     'date': cfg.get('ind_date') or (fmt(first) if first else ''), 'd8': (cfg.get('ind_date') or (fmt(first) if first else '')).replace('.', ''), 'cause': cfg.get('ind_cause', 'Superseding Indictment'),
+                     'main': '起訴罪名見關係圖「罪名」；此為起訴書（指控），尚未經法院認定。', 'parties': [], 'laws': [], 'url': cfg.get('ind_url', 'https://www.justice.gov/sites/default/files/2026-12/shao_indictment.pdf'), 'att': [], 'text': t})
+    xd = os.path.join(ROOT, 'data_src', f'{case}_docs.json')
+    if os.path.exists(xd):
+        for z in json.load(open(xd)): docs.append(dict({'lv': 1, 'parties': [], 'laws': [], 'att': [], 'cause': ''}, **z))
     for p in prs:
         docs.append({'jid': 'pr_' + hashlib.sha1(p['url'].encode()).hexdigest()[:10], 'court': '美國司法部' + ('（紐約南區檢察署）' if 'usao-sdny' in p['url'] else '（總部新聞稿）'),
                      'lv': 1, 'no': p['title'], 'kind': '新聞稿', 'date': fmt(p['date']), 'd8': fmt(p['date']).replace('.', ''), 'cause': '',
@@ -124,14 +161,7 @@ def build_us(case):
     out = {'case': case, 'type': 'us', 'main': 'indictment', 'checked': idx.get('checked') or idx.get('cl_checked'), 'built': datetime.datetime.now().strftime('%Y-%m-%d %H:%M'), 'docs': docs, 'hidden': []}
     src = os.path.join(ROOT, 'data_src', f'{case}_main.json')
     if os.path.exists(src):
-        g = json.load(open(src)); mt = next((z['text'] for z in docs if z['jid'] == 'indictment'), '')
-        bad = 0
-        for k in ('nodes', 'edges', 'events', 'counts'):
-            keep = []
-            for it in g.get(k, []):
-                if it.get('q') and it['q'] in mt: it['pos'] = mt.find(it['q']); keep.append(it)
-                else: bad += 1
-            g[k] = keep
+        g = json.load(open(src)); bad = len(verify(g, docs, 'indictment'))
         ids = {n['id'] for n in g['nodes']}; g['edges'] = [e for e in g['edges'] if e['from'] in ids and e['to'] in ids]
         out['graph'] = g; out['graph_dropped'] = bad
     texts = {z['jid']: z.pop('text') for z in docs}
@@ -139,8 +169,10 @@ def build_us(case):
     json.dump(texts, open(os.path.join(ROOT, 'docs', 'data', f'{case}_text.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
     print(case, '文件', len(docs), '圖', len(out.get('graph', {}).get('edges', [])) if 'graph' in out else '-')
 
+CFG_ALL = {}
 if __name__ == '__main__':
     CFG = {c['id']: c for c in json.load(open(os.path.join(ROOT, 'data_src', 'cases.json')))}
+    CFG_ALL.update(CFG)
     for c in (sys.argv[1:] or [os.path.basename(x) for x in glob.glob(os.path.join(ROOT, 'raw', '*'))]):
         if c not in CFG: print(c, '已不在追蹤清單，略過'); continue
         (build_us if CFG.get(c, {}).get('type') == 'us' else build)(c)

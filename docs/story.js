@@ -1,0 +1,332 @@
+/* 案件追蹤：檢調式關係圖（陣營分欄＋依時間編號的箭頭＋圈碼說明）、分階段時間軸、範本式案件摘要。
+   資料來自 <case>.json 的 story（data_src/<case>_story.json，每項都有逐字比對過的原文引句）。 */
+(function () {
+  const CIRC = n => n >= 1 && n <= 20 ? String.fromCharCode(0x2460 + n - 1) : `(${n})`;
+  const FONT = '"Songti TC","Noto Serif TC","Source Han Serif TC","PMingLiU",serif';
+  const css = `
+  .stw{margin:0 12px 6px;background:#fff;border-radius:12px;overflow:auto;-webkit-overflow-scrolling:touch;border:.5px solid var(--sep);position:relative}
+  .stw svg{display:block}
+  .stbar{display:flex;gap:8px;margin:0 16px 10px;flex-wrap:wrap}
+  .stbar button{font-size:13.5px;font-weight:700;padding:7px 12px;border-radius:999px;background:var(--fill);color:var(--lab)}
+  .stbar button.pri{background:var(--acc);color:#fff}
+  .stnotes{margin:0 16px 12px;background:var(--card);border-radius:14px;padding:6px 14px}
+  .stnotes .nt{display:grid;grid-template-columns:28px 1fr;gap:2px 8px;padding:10px 0;border-top:.5px solid var(--sep);text-align:left;width:100%}
+  .stnotes .nt:first-child{border-top:0}
+  .stnotes .nt b{font-size:20px;line-height:1.2;font-family:${FONT}}
+  .stnotes .nt small{color:var(--lab2);font-weight:700;font-size:12.5px}
+  .stnotes .nt span{font-size:14.5px;line-height:1.65}
+  .stleg{margin:0 16px 10px;font-size:12.5px;color:var(--lab2);line-height:1.6}
+  .stfull{position:fixed;inset:0;z-index:60;background:#fff;display:flex;flex-direction:column}
+  .stfull .top{display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 6px) 12px 6px;border-bottom:.5px solid #ddd;color:#000}
+  .stfull .top b{flex:1;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .stfull .top button{font-size:14px;font-weight:700;padding:7px 12px;border-radius:999px;background:#eee;color:#000}
+  .stfull .cv{flex:1;overflow:hidden;touch-action:none}
+  .stfull .tip{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 14px);transform:translateX(-50%);background:rgba(0,0,0,.72);color:#fff;font-size:12.5px;padding:6px 12px;border-radius:999px;pointer-events:none;white-space:nowrap}
+  .doc{margin:0 16px 12px;background:var(--card);border-radius:14px;padding:16px 16px 8px}
+  .doc .ttl{font-size:18px;font-weight:800;line-height:1.5;text-align:center;font-family:${FONT}}
+  .doc .meta{font-size:12.5px;color:var(--lab2);text-align:center;margin:6px 0 2px}
+  .doc h2{font-size:17px;font-weight:800;margin:18px 0 6px;font-family:${FONT}}
+  .doc .intro{font-size:15px;line-height:1.85;margin:0 0 6px;text-indent:2em}
+  .doc h4{font-size:15px;font-weight:800;margin:12px 0 2px;font-family:${FONT}}
+  .doc p{font-size:15px;line-height:1.85;margin:0;text-indent:2em}
+  .doc .ref{font-size:12px;color:var(--acc);font-weight:700;margin-left:4px;text-indent:0}
+  .doc .fig{margin:14px -8px 6px;text-align:center}
+  .doc .fig .cap{font-size:13px;font-weight:800;margin:6px 0 2px;font-family:${FONT}}
+  .doc .fig .thumb{display:block;width:100%;border:.5px solid var(--sep);border-radius:10px;background:#fff;overflow:hidden}
+  .doc .fig .thumb svg{width:100%;height:auto;display:block}
+  .doc .fig small{color:var(--lab2);font-size:12px}
+  .toc{display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;margin:0 16px 10px;padding-bottom:2px;scrollbar-width:none}
+  .toc button{flex:none;font-size:13px;font-weight:700;padding:6px 11px;border-radius:999px;background:var(--fill);color:var(--lab)}
+  .ptl{margin:0 16px 12px}
+  .ptl .ph{background:#e9e9ec;border:1px solid #444;color:#000;font-weight:800;font-size:15px;padding:5px 10px;margin:14px 0 8px;font-family:${FONT}}
+  .ptl .it{display:grid;grid-template-columns:92px 18px 1fr;align-items:start;width:100%;text-align:left;min-height:34px}
+  .ptl .it .d{font-size:12.5px;text-align:right;padding:3px 4px 0 0;color:var(--lab);font-weight:700;font-variant-numeric:tabular-nums;font-family:${FONT}}
+  .ptl .it .ln{position:relative;align-self:stretch}
+  .ptl .it .ln:before{content:'';position:absolute;left:8px;top:0;bottom:0;border-left:2.5px solid var(--lab)}
+  .ptl .it .ln:after{content:'';position:absolute;left:3.5px;top:7px;width:11.5px;height:11.5px;border-radius:50%;background:var(--lab)}
+  .ptl .it:first-of-type .ln:before{top:7px}
+  .ptl .it .tx{font-size:14.5px;line-height:1.6;padding:2px 0 10px 4px;font-family:${FONT}}
+  .ptl .it:active .tx{background:var(--fill)}
+  @media (prefers-color-scheme:dark){.ptl .ph{background:#2c2c2e;color:#fff;border-color:#888}}
+  `;
+  const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+
+  /* ---------- 版面計算 ---------- */
+  const LW = 300, GAP = 104, RH = 118, PAD = 22, TOP = 66;
+  const tw = (s, fs) => { let w = 0; for (const ch of s) w += ch.charCodeAt(0) > 255 ? fs : fs * 0.56; return w };
+  function wrap(s, fs, maxW) {
+    const out = []; let cur = '';
+    const toks = s.match(/[A-Za-z0-9.,\-'’“”()（）&\/+$%#:]+|\s+|./gu) || [];
+    for (const t of toks) {
+      if (tw(cur + t, fs) > maxW && cur.trim()) { out.push(cur.trim()); cur = t.trim() ? t : '' } else cur += t;
+    }
+    if (cur.trim()) out.push(cur.trim());
+    for (let i = 1; i < out.length; i++) while (out[i] && /^[）)」』，、。；：！？]/.test(out[i])) { out[i - 1] += out[i][0]; out[i] = out[i].slice(1) }
+    const o = out.filter(Boolean);
+    for (let i = 0; i < o.length - 1; i++) while (/[（「『(]$/.test(o[i])) { o[i + 1] = o[i].slice(-1) + o[i + 1]; o[i] = o[i].slice(0, -1) }
+    if (o.length > 1 && [...o[o.length - 1]].length === 1 && [...o[o.length - 2]].length > 3 && /[\u3400-\u9fff]$/.test(o[o.length - 2])) { const pv = [...o[o.length - 2]]; o[o.length - 1] = pv.pop() + o[o.length - 1]; o[o.length - 2] = pv.join('') }
+    return o;
+  }
+  function layout(ch) {
+    const B = {}, order = [];
+    for (const b0 of ch.boxes) {
+      const b = Object.assign({}, b0); B[b.id] = b; order.push(b);
+      b.x0 = PAD + b.lane * (LW + GAP) + (b.x || 0) * LW; b.w = (b.w || 1) * LW; b.y0 = TOP + (b.row || 0) * RH;
+      const inner = b.w - 14; b.tl = [];
+      b.lines.forEach((l, i) => { const fs = i === 0 ? 16 : 13.5; wrap(l, fs, inner).forEach(t => b.tl.push([t, fs, i === 0])) });
+      const th = b.tl.reduce((s, [, fs]) => s + fs * 1.45, 0);
+      b.isParent = ch.boxes.some(x => x.parent === b.id);
+      b.h = Math.max(b.rows ? b.rows * RH - 24 : 58, th + 22);
+      b.th = th;
+    }
+    for (const p of order.filter(b => b.isParent)) {
+      const kids = order.filter(b => b.parent === p.id); const need = p.y0 + 16 + p.th + 10;
+      const top = Math.min(...kids.map(k => k.y0));
+      if (top < need) { const dy = need - top; kids.forEach(k => k.y0 += dy); }
+      const bot = Math.max(...kids.map(k => k.y0 + k.h)) + 14; if (p.y0 + p.h < bot) p.h = bot - p.y0;
+    }
+    for (const b of order) { b.x1 = b.x0 + b.w; b.y1 = b.y0 + b.h; b.cx = (b.x0 + b.x1) / 2; b.cy = (b.y0 + b.y1) / 2 }
+    const W = PAD * 2 + ch.lanes.length * LW + (ch.lanes.length - 1) * GAP;
+    const H = Math.max(...order.map(b => b.y1)) + 70;
+    return { B, order, W, H };
+  }
+  function clip(b, px, py, qx, qy) { // 從 (px,py) 往 (qx,qy) 的射線與 b 邊框交點
+    const dx = qx - px, dy = qy - py; let t = 1;
+    if (dx) { const tx = dx > 0 ? (b.x1 - px) / dx : (b.x0 - px) / dx; if (tx > 0) t = Math.min(t, tx) }
+    if (dy) { const ty = dy > 0 ? (b.y1 - py) / dy : (b.y0 - py) / dy; if (ty > 0) t = Math.min(t, ty) }
+    return [px + dx * t, py + dy * t];
+  }
+  function route(a, b, k, n, l) {
+    const off = (k - (n - 1) / 2) * 16 + (l.off || 0);
+    const right = b.x0 >= a.x1 - 1 ? true : a.x0 >= b.x1 - 1 ? false : b.cx > a.cx;
+    const down = b.cy > a.cy;
+    const ay = l.ay != null ? a.y0 + l.ay * a.h : a.cy + off, by = l.by != null ? b.y0 + l.by * b.h : b.cy + off;
+    const ax = l.ax != null ? a.x0 + l.ax * a.w : a.cx + off, bx = l.bx != null ? b.x0 + l.bx * b.w : b.cx + off;
+    if (l.path === 'hv') { const sx = right ? a.x1 : a.x0; const tx = bx; return [[sx, ay], [tx, ay], [tx, down ? b.y0 : b.y1]] }
+    if (l.path === 'vh') { const sy = down ? a.y1 : a.y0; return [[ax, sy], [ax, by], [right ? b.x0 : b.x1, by]] }
+    if (l.path === 'hvh') { const sx = right ? a.x1 : a.x0, tx = right ? b.x0 : b.x1; const mx = l.mx != null ? l.mx : (right ? b.x0 - 16 : b.x1 + 16); return [[sx, ay], [mx, ay], [mx, by], [tx, by]] }
+    const ov = [Math.max(a.y0, b.y0), Math.min(a.y1, b.y1)], oh = [Math.max(a.x0, b.x0), Math.min(a.x1, b.x1)];
+    const inside = (p, c) => c.x0 <= p.x0 && p.x1 <= c.x1 && c.y0 <= p.y0 && p.y1 <= c.y1;
+    if (!inside(a, b) && !inside(b, a)) {
+      if (ov[1] - ov[0] > 18 && (a.x1 <= b.x0 || b.x1 <= a.x0)) { const y = l.ay != null ? ay : (ov[0] + ov[1]) / 2 + off; return a.x1 <= b.x0 ? [[a.x1, y], [b.x0, y]] : [[a.x0, y], [b.x1, y]] }
+      if (oh[1] - oh[0] > 18 && (a.y1 <= b.y0 || b.y1 <= a.y0)) { const x = l.ax != null ? ax : (oh[0] + oh[1]) / 2 + off; return a.y1 <= b.y0 ? [[x, a.y1], [x, b.y0]] : [[x, a.y0], [x, b.y1]] }
+    }
+    const px = l.ax != null ? ax : a.cx, py = l.ay != null ? ay : a.cy + off, qx = l.bx != null ? bx : b.cx, qy = l.by != null ? by : b.cy + off;
+    return [clip(a, px, py, qx, qy), clip(b, qx, qy, px, py)];
+  }
+  /* ---------- 畫圖（SVG 字串，可直接存成圖片） ---------- */
+  function chartSVG(ch, opt = {}) {
+    const { B, order, W, H } = layout(ch);
+    const X = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family='${FONT}'>`;
+    s += `<defs><marker id="ah" viewBox="0 0 10 10" refX="9.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#000"/></marker></defs>`;
+    s += `<rect width="${W}" height="${H}" fill="#fff"/>`;
+    ch.lanes.forEach((t, i) => {
+      const x0 = PAD + i * (LW + GAP), cx = x0 + LW / 2;
+      s += `<text x="${cx}" y="34" text-anchor="middle" font-size="21" font-weight="700" fill="#000" letter-spacing="2">${X(t)}</text>`;
+      s += `<line x1="${x0}" y1="48" x2="${x0 + LW}" y2="48" stroke="#000" stroke-width="2"/>`;
+      if (i) s += `<line x1="${x0 - GAP / 2}" y1="56" x2="${x0 - GAP / 2}" y2="${H - 50}" stroke="#000" stroke-width="1.6" stroke-dasharray="6 6"/>`;
+    });
+    const drawBox = b => {
+      let r = '';
+      r += `<g data-box="${X(b.id)}" style="cursor:pointer">`;
+      if (b.def) r += `<rect x="${b.x0}" y="${b.y0}" width="${b.w}" height="${b.h}" fill="#e3e3e3" stroke="#000" stroke-width="2"/><rect x="${b.x0 + 4}" y="${b.y0 + 4}" width="${b.w - 8}" height="${b.h - 8}" fill="none" stroke="#000" stroke-width="1.1"/>`;
+      else if (b.isParent) r += `<rect x="${b.x0}" y="${b.y0}" width="${b.w}" height="${b.h}" fill="#fff" stroke="#000" stroke-width="2"/><rect x="${b.x0 + 5}" y="${b.y0 + 5}" width="${b.w - 10}" height="${b.h - 10}" fill="none" stroke="#000" stroke-width="1.1"/>`;
+      else r += `<rect x="${b.x0}" y="${b.y0}" width="${b.w}" height="${b.h}" fill="#fff" stroke="#000" stroke-width="2"/>`;
+      let y = b.isParent ? b.y0 + 30 : b.cy - b.th / 2 + 16;
+      for (const [t, fs, first] of b.tl) { r += `<text x="${b.cx}" y="${y}" text-anchor="middle" font-size="${fs}" ${first ? 'font-weight="700"' : ''} fill="#000">${X(t)}</text>`; y += fs * 1.45 }
+      return r + '</g>';
+    };
+    // 先畫外框（parent），再畫線，最後畫其他框（線不會被外框蓋住、但會被一般框擋住端點）
+    order.filter(b => b.isParent).forEach(b => s += drawBox(b));
+    const pairs = {}; ch.links.forEach(l => { const k = [l.from, l.to].sort().join('|'); (pairs[k] = pairs[k] || []).push(l) });
+    let labels = ''; const placed = [];
+    ch.links.forEach((l, idx) => {
+      const a = B[l.from], b = B[l.to]; if (!a || !b) return;
+      const grp = pairs[[l.from, l.to].sort().join('|')], k = grp.indexOf(l);
+      const P = route(a, b, k, grp.length, l);
+      s += `<path d="M${P.map(p => p.join(',')).join('L')}" fill="none" stroke="#000" stroke-width="2" ${l.dash ? 'stroke-dasharray="8 6"' : ''} marker-end="url(#ah)" ${l.both ? 'marker-start="url(#ah)"' : ''}/>`;
+      const t = (l.n ? CIRC(l.n) : '') + (l.t || ''); if (!t) return;
+      // 標籤放在：指定段 > 最長的水平段 > 最長段
+      const segs = P.slice(1).map((q, i) => [P[i], q, Math.hypot(q[0] - P[i][0], q[1] - P[i][1]), Math.abs(q[1] - P[i][1]) < 1]);
+      let sg = l.seg != null ? segs[l.seg] : null;
+      if (!sg) { const hs = segs.filter(z => z[3] && z[2] > 40).sort((x, y) => y[2] - x[2]); sg = hs[0] || segs.slice().sort((x, y) => y[2] - x[2])[0] }
+      const [p, q] = sg;
+      const fp = l.lp != null ? l.lp : 0.5;
+      const mx = p[0] + (q[0] - p[0]) * fp, my = p[1] + (q[1] - p[1]) * fp;
+      const horiz = Math.abs(q[1] - p[1]) < 1, vert = Math.abs(q[0] - p[0]) < 1;
+      const sl = Math.abs(q[0] - p[0]);
+      const tt = horiz && sl < 56 && l.n ? CIRC(l.n) : t;
+      const lines = wrap(tt, 13.5, l.lw || (horiz ? Math.max(60, sl - 14) : 140));
+      const lw = Math.max(...lines.map(x => tw(x, 13.5))) + 8, lh = lines.length * 18 + 4;
+      const place = (fp2, side) => {
+        const x = p[0] + (q[0] - p[0]) * fp2, y = p[1] + (q[1] - p[1]) * fp2;
+        let lx = x - lw / 2, ly = y - lh / 2;
+        if (horiz) ly = side ? y + 3 : y - lh - 2; else if (vert) lx = side ? x - lw - 6 : x + 6;
+        return [lx + (l.dx || 0), ly + (l.dy || 0)];
+      };
+      const hitN = (x, y) => {
+        let c = 0; const r = [x + 3, y + 3, x + lw - 3, y + lh - 3];
+        const ov = (a) => !(a[2] <= r[0] || r[2] <= a[0] || a[3] <= r[1] || r[3] <= a[1]);
+        for (const b of order) { if (b.isParent) { if (ov([b.x0, b.y0, b.x1, b.y0 + b.th + 20])) c += 3; continue } if (ov([b.x0, b.y0, b.x1, b.y1])) c += 4 }
+        for (const z of placed) if (ov(z)) c += 5;
+        if (x < 2 || y < 52 || x + lw > W - 2) c += 6;
+        return c;
+      };
+      const cands = [];
+      const fps = l.lp != null ? [l.lp] : [fp, 0.35, 0.65, 0.25, 0.75, 0.15, 0.85];
+      const pb = l.below != null ? l.below : (grp.length > 1 && k === grp.length - 1);
+      const sides = horiz ? (pb ? [true, false] : [false, true]) : vert ? (l.left ? [true, false] : [false, true]) : [false];
+      for (const f of fps) for (const sd of sides) cands.push(place(f, sd));
+      let best = cands[0], bs = 1e9; for (const c of cands) { const v = hitN(c[0], c[1]); if (v < bs) { bs = v; best = c; if (!v) break } }
+      const [lx, ly] = best; placed.push([lx, ly, lx + lw, ly + lh]);
+      labels += `<g data-n="${l.n || ''}" data-li="${idx}" style="cursor:pointer"><rect x="${lx}" y="${ly}" width="${lw}" height="${lh}" fill="#fff" opacity=".93"/>` +
+        lines.map((x, i) => `<text x="${lx + lw / 2}" y="${ly + 16 + i * 18}" text-anchor="middle" font-size="13.5" fill="#000" ${l.n ? 'font-weight="700"' : ''}>${X(x)}</text>`).join('') + '</g>';
+    });
+    order.filter(b => !b.isParent).forEach(b => s += drawBox(b));
+    s += labels;
+    if (ch.legend) wrap(ch.legend, 14, W - PAD * 2).forEach((t, i) => s += `<text x="${PAD}" y="${H - 34 + i * 19}" font-size="14" fill="#000">${X(t)}</text>`);
+    return { svg: s + '</svg>', W, H };
+  }
+  /* ---------- 存成圖片 ---------- */
+  async function savePNG(ch, name) {
+    const { svg, W, H } = chartSVG(ch);
+    const img = new Image(); const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+    await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = url });
+    const k = 2, cv = document.createElement('canvas'); cv.width = W * k; cv.height = H * k;
+    const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(img, 0, 0, cv.width, cv.height); URL.revokeObjectURL(url);
+    const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+    const file = new File([blob], name + '.png', { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: name }); return } catch (e) { if (e.name === 'AbortError') return } }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name + '.png'; document.body.appendChild(a); a.click(); a.remove();
+  }
+  /* ---------- 互動 ---------- */
+  function openQ(id, it) { closeSheet(); go('read', { id, jid: it.jid, pos: it.pos >= 0 ? it.pos : 0 }) }
+  function noteSheet(id, ch, n) {
+    const x = (ch.notes || []).find(z => z.n === n); if (!x) return;
+    const ls = ch.links.filter(l => l.n === n).map(l => { const B = Object.fromEntries(ch.boxes.map(b => [b.id, b])); return `${B[l.from].lines[0]} → ${B[l.to].lines[0]}${l.t ? '：' + l.t : ''}` });
+    window.__sq = { id, it: x };
+    sheet(`<h3><span style="font-family:${FONT};font-size:24px">${CIRC(n)}</span>　${esc(x.date || '')}</h3><p style="font-size:15.5px;line-height:1.75">${esc(x.text)}</p>
+      ${ls.length ? `<div class="kv" style="font-size:13px;color:var(--lab2);line-height:1.6">${ls.map(esc).join('<br>')}</div>` : ''}
+      <div class="quote">${esc(x.q)}</div><button class="lnk" data-sq="1">在原文中打開 ›</button>`);
+  }
+  function boxTap(id, ch, bid) {
+    const b = ch.boxes.find(x => x.id === bid); if (!b) return;
+    const d = C[id];
+    if (b.node && d.graph && d.graph.nodes.some(n => n.id === b.node) && window.__nodeCard) return window.__nodeCard(id, b.node);
+    const rel = ch.links.filter(l => l.from === bid || l.to === bid);
+    const B = Object.fromEntries(ch.boxes.map(x => [x.id, x]));
+    sheet(`<h3>${esc(b.lines[0])}</h3><p style="font-size:14.5px;line-height:1.6">${esc(b.lines.slice(1).join('；'))}</p>${rel.map(l => `<div style="padding:6px 0;border-top:.5px solid var(--sep);font-size:14px">${l.n ? CIRC(l.n) + ' ' : ''}${esc(B[l.from].lines[0])} → ${esc(B[l.to].lines[0])}${l.t ? '：' + esc(l.t) : ''}</div>`).join('')}`);
+  }
+  document.addEventListener('click', ev => { const t = ev.target.closest('[data-sq]'); if (t && window.__sq) openQ(window.__sq.id, window.__sq.it) });
+  function bindChart(root, id, ch) {
+    root.querySelectorAll('[data-n]').forEach(g => g.addEventListener('click', ev => { ev.stopPropagation(); const n = +g.dataset.n; if (n) noteSheet(id, ch, n) }));
+    root.querySelectorAll('[data-box]').forEach(g => g.addEventListener('click', ev => { ev.stopPropagation(); boxTap(id, ch, g.dataset.box) }));
+  }
+  function fullscreen(id, ch, title) {
+    const { svg, W, H } = chartSVG(ch);
+    const f = document.createElement('div'); f.className = 'stfull';
+    f.innerHTML = `<div class="top"><b>${esc(title)}</b><button data-rot>轉向</button><button data-png>存圖</button><button data-x>關閉</button></div><div class="cv">${svg}</div><div class="tip">兩指縮放、拖曳；點圈碼看說明、點方框看人物</div>`;
+    document.body.appendChild(f);
+    const cv = f.querySelector('.cv'), el = cv.querySelector('svg');
+    const vw = cv.clientWidth, vh = cv.clientHeight;
+    el.setAttribute('width', vw); el.setAttribute('height', vh); el.removeAttribute('viewBox');
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'), inner = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    while (el.childNodes.length) inner.appendChild(el.firstChild); g.appendChild(inner); el.appendChild(g);
+    const defs = inner.querySelector('defs'); if (defs) el.insertBefore(defs, g);
+    let rot = vh > vw && W > H * 1.15;
+    const z = d3.zoom().scaleExtent([0.1, 4]).on('zoom', e => g.setAttribute('transform', e.transform));
+    d3.select(el).call(z);
+    const fitNow = () => {
+      inner.setAttribute('transform', rot ? `translate(${H},0) rotate(90)` : '');
+      const w = rot ? H : W, h = rot ? W : H, k0 = Math.min(vw / w, vh / h);
+      d3.select(el).call(z.transform, d3.zoomIdentity.translate((vw - w * k0) / 2, (vh - h * k0) / 2).scale(k0));
+    };
+    fitNow();
+    f.querySelector('[data-rot]').onclick = () => { rot = !rot; fitNow() };
+    bindChart(el, id, ch);
+    setTimeout(() => { const t = f.querySelector('.tip'); if (t) t.remove() }, 3500);
+    f.querySelector('[data-x]').onclick = () => f.remove();
+    f.querySelector('[data-png]').onclick = () => savePNG(ch, title).catch(e => toast('存圖失敗：' + e.message));
+    const onPop = () => { f.remove(); removeEventListener('popstate', onPop) }; addEventListener('popstate', onPop);
+  }
+  function inlineChart(wrapEl, id, ch, k) {
+    const { svg, W, H } = chartSVG(ch);
+    wrapEl.innerHTML = svg; const el = wrapEl.querySelector('svg');
+    const fit = Math.min(1, (wrapEl.clientWidth - 2) / W);
+    const kk = k || fit; el.setAttribute('width', W * kk); el.setAttribute('height', H * kk);
+    if (kk <= fit + 0.001) { wrapEl.onclick = () => fullscreen(id, ch, ch.title || '關係圖') } else { wrapEl.onclick = null; bindChart(el, id, ch) }
+    return { fit, kk };
+  }
+  window.__story = { chartSVG, inlineChart, fullscreen, savePNG };
+
+  /* ---------- 關係圖分頁 ---------- */
+  const prevGraph = TAB.graph, prevGraphA = TABA.graph;
+  TAB.graph = async (d, id) => {
+    const ch = d.story && d.story.chart; if (!ch) return prevGraph(d, id);
+    const mode = LS.get('stg', 'chart');
+    const head = `<div class="chips" id="stm" style="margin-top:2px"><button data-m="chart" class="${mode === 'chart' ? 'on' : ''}">全案關係圖</button><button data-m="focus" class="${mode === 'focus' ? 'on' : ''}">人物聚焦</button></div>`;
+    if (mode === 'focus') return head + await prevGraph(d, id);
+    return head + `<div class="sub" style="padding-top:0">檢調製圖格式：一欄一個陣營，灰底雙框是被告，<b>圈碼 ①②③ 依時間先後</b>標出每一步犯罪行為，下面逐一說明並連回原文。<b>點圖即全螢幕放大</b>（直拿手機會自動轉成橫向），大圖上點方框看人物、點圈碼看那一步。</div>
+      <div class="stbar"><button class="pri" data-full>⤢ 全螢幕看圖</button><button data-zm="-1">－</button><button data-zm="1">＋</button><button data-png>存成圖片</button></div>
+      <div class="stw" id="stw"></div>
+      <div class="stleg">${esc(ch.legend || '')}</div>
+      <div class="sec"><h2>圈碼說明（依時間先後）</h2></div>
+      <div class="stnotes">${(ch.notes || []).map(x => `<button class="nt" data-nt="${x.n}"><b>${CIRC(x.n)}</b><div><small>${esc(x.date || '')}</small><br><span>${esc(x.text)}</span> <span class="lnk" style="font-size:12.5px">原文 ›</span></div></button>`).join('')}</div>
+      <div class="src">${d.type === 'us' ? '全部內容為起訴書指控，被告在經證明有罪前推定無罪。' : '依判決認定事實繪製；虛線為檢方主張而法院未認定或另有說明之關係。'}每則說明都已逐字比對原文。</div>`;
+  };
+  TABA.graph = (id) => {
+    const d = C[id], ch = d.story && d.story.chart;
+    $$('#stm button').forEach(b => b.onclick = () => { LS.set('stg', b.dataset.m); render() });
+    if (!ch) return prevGraphA && prevGraphA(id);
+    if (LS.get('stg', 'chart') === 'focus') return prevGraphA && prevGraphA(id);
+    const wr = $('#stw'); let st = inlineChart(wr, id, ch, LS.get('stk_' + id, 0) || 0);
+    $$('[data-zm]').forEach(b => b.onclick = () => { const k = Math.max(st.fit, Math.min(1.4, st.kk * (b.dataset.zm > 0 ? 1.35 : 1 / 1.35))); LS.set('stk_' + id, k); st = inlineChart(wr, id, ch, k) });
+    $('[data-full]').onclick = () => fullscreen(id, ch, (d.story.chart.title || '關係圖'));
+    $('[data-png]').onclick = () => savePNG(ch, d.story.chart.title || '關係圖').catch(e => toast('存圖失敗：' + e.message));
+    $$('[data-nt]').forEach(b => b.onclick = () => { const x = ch.notes.find(z => z.n === +b.dataset.nt); openQ(id, x) });
+  };
+
+  /* ---------- 時間軸分頁 ---------- */
+  const prevTime = TAB.time, prevTimeA = TABA.time;
+  TAB.time = async (d, id) => {
+    const tl = d.story && d.story.timeline; if (!tl || !tl.length) return prevTime(d, id);
+    const mode = LS.get('stt', 'ph');
+    const head = `<div class="chips" id="stt" style="margin-top:2px"><button data-m="ph" class="${mode === 'ph' ? 'on' : ''}">全案時間軸</button><button data-m="em" class="${mode === 'em' ? 'on' : ''}">事件矩陣（全部事件）</button></div>`;
+    if (mode === 'em') return head + await prevTime(d, id);
+    let k = 0; window.__tl = [];
+    return head + `<div class="sub" style="padding-top:0">依階段排列，左邊是日期。點任一項看原文引句。</div><div class="ptl">${tl.map(p => `<div class="ph">${esc(p.t)}</div>${p.items.map(it => { window.__tl.push(it); return `<button class="it" data-ti="${k++}"><span class="d">${esc(it.d)}</span><span class="ln"></span><span class="tx">${esc(it.text)}</span></button>` }).join('')}`).join('')}</div>
+      <div class="src">日期依${d.type === 'us' ? '起訴書與司法部新聞稿' : '判決'}原文；每項都已逐字比對原文。</div>`;
+  };
+  TABA.time = (id) => {
+    $$('#stt button').forEach(b => b.onclick = () => { LS.set('stt', b.dataset.m); render() });
+    const d = C[id]; if (!(d.story && d.story.timeline) || LS.get('stt', 'ph') === 'em') return prevTimeA && prevTimeA(id);
+    $$('[data-ti]').forEach(b => b.onclick = () => { const it = window.__tl[+b.dataset.ti]; window.__sq = { id, it };
+      sheet(`<h3>${esc(it.d)}</h3><p style="font-size:15.5px;line-height:1.7">${esc(it.text)}</p><div class="quote">${esc(it.q)}</div><button class="lnk" data-sq="1">在原文中打開 ›</button>`) });
+  };
+
+  /* ---------- 總覽（範本式案件摘要） ---------- */
+  const prevSum = TAB.sum, prevSumA = TABA.sum;
+  TAB.sum = async (d, id) => {
+    const S = d.story; if (!S || !(S.sections || []).length) return prevSum(d, id);
+    const main = d.docs.find(x => x.jid === d.main) || d.docs[0] || {};
+    window.__ss = [];
+    const ref = it => { window.__ss.push(it); return `<button class="ref" data-ss="${window.__ss.length - 1}">原文›</button>` };
+    const f1 = S.fig1_after != null ? S.fig1_after : 1, f2 = S.fig2_after != null ? S.fig2_after : 3;
+    const fig = (n, what) => what === 'chart' && S.chart ? `<div class="fig"><div class="cap">圖${n}　${esc(S.chart.title || '涉案人員與實體關係圖')}</div><button class="thumb" data-figc>${chartSVG(S.chart).svg}</button><small>點圖放大（可存成圖片）</small></div>`
+      : what === 'tl' && (S.timeline || []).length ? `<div class="fig"><div class="cap">圖${n}　全案時間軸</div><button class="lnk" data-tabgo="time" style="font-size:14px">打開全案時間軸（${S.timeline.reduce((s, p) => s + p.items.length, 0)} 個時間點）›</button></div>` : '';
+    return `<div class="toc">${S.sections.map((s, i) => `<button data-toc="${i}">${esc(s.h.replace(/（.*$/, ''))}</button>`).join('')}</div>
+      <div class="ladder">${stage(d)}</div>
+      <div class="doc"><div class="ttl">${esc(S.title || '')}</div><div class="meta">${esc(main.court || '')} ${esc(main.no || '')}${d.type === 'us' ? '・起訴內容為指控，判決確定前推定無罪' : ''}</div>
+      ${S.sections.map((s, i) => `<h2 id="sec${i}">${esc(s.h)}</h2>${s.intro ? `<p class="intro">${esc(s.intro)}</p>` : ''}${(s.items || []).map(it => `${it.h ? `<h4>${esc(it.h)}</h4>` : ''}<p>${esc(it.p)}${ref(it)}</p>`).join('')}${i === f1 ? fig('一', 'tl') : ''}${i === f2 ? fig('二', 'chart') : ''}`).join('')}
+      </div>
+      <div class="src">本摘要每一段都附原文引句（按「原文›」核對），引句經程式逐字比對才收錄；不加入原文以外的推論。最後檢查：${esc(d.checked || '')}</div>`;
+  };
+  TABA.sum = (id) => {
+    const d = C[id]; if (!(d.story && (d.story.sections || []).length)) return prevSumA && prevSumA(id);
+    $$('[data-ss]').forEach(b => b.onclick = () => openQ(id, window.__ss[+b.dataset.ss]));
+    $$('[data-toc]').forEach(b => b.onclick = () => { const el = $('#sec' + b.dataset.toc); if (el) window.scrollTo({ top: el.getBoundingClientRect().top + scrollY - 70, behavior: 'smooth' }) });
+    $$('#app [data-tabgo]').forEach(b => b.onclick = () => { STACK[STACK.length - 1][1] = { id, tab: b.dataset.tabgo }; render() });
+    const fc = $('[data-figc]'); if (fc) fc.onclick = () => fullscreen(id, d.story.chart, d.story.chart.title || '關係圖');
+  };
+})();

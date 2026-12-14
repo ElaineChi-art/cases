@@ -84,6 +84,7 @@
       ${cnt.length ? `<h4 style="margin:14px 0 4px;font-size:13px;color:var(--lab2)">${isUS(d) ? '起訴罪名' : '判決結果'}</h4>${cnt.map((c, i) => `<div style="font-size:14px;padding:4px 0">${esc(c.crime)}${c.sentence ? '：' + esc(c.sentence) : ''} <button class="lnk" data-vs="${1 + rel.length + i}">原文 ›</button></div>`).join('')}` : ''}
       ${rel.length ? `<h4 style="margin:14px 0 4px;font-size:13px;color:var(--lab2)">關係 ${rel.length} 條（點開看引句）</h4><div class="rels">${rel.map((e, i) => { const o = en.N.get(e.from === nid ? e.to : e.from); return `<button data-ve="${i + 1}"><b style="color:${(KIND[e.kind] || KIND.other)[1]}">${e.from === nid ? '→' : '←'} ${esc(e.rel)}</b>　${esc(short(o ? o.label : '', 14))}${e.amount ? '・' + esc(e.amount) : ''}${dashed(statusOf(d, e)) ? '<small style="color:var(--lab2)">（' + esc(statusOf(d, e)) + '）</small>' : ''}</button>` }).join('')}</div>` : ''}`);
   }
+  window.__nodeCard = nodeCard;
   function edgeCard(id, e) {
     const d = C[id], en = enrich(d), a = en.N.get(e.from), b = en.N.get(e.to); window.__vc = { id, list: [e] };
     sheet(`<h3>${esc(short(a && a.label, 16))} → ${esc(short(b && b.label, 16))}</h3>

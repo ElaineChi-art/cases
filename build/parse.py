@@ -107,6 +107,7 @@ def build(case):
         g['edges'] = [e for e in g['edges'] if e['from'] in ids and e['to'] in ids]
         out['graph'] = g; out['graph_dropped'] = len(bad)
         if bad: print('引句對不上、已剔除：', len(bad), bad[:5])
+    attach_story(out, case, docs, idx['main'])
     os.makedirs(os.path.join(ROOT, 'docs', 'data'), exist_ok=True)
     texts = {z['jid']: z.pop('text') for z in docs}
     json.dump(out, open(os.path.join(ROOT, 'docs', 'data', f'{case}.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
@@ -164,10 +165,41 @@ def build_us(case):
         g = json.load(open(src)); bad = len(verify(g, docs, 'indictment'))
         ids = {n['id'] for n in g['nodes']}; g['edges'] = [e for e in g['edges'] if e['from'] in ids and e['to'] in ids]
         out['graph'] = g; out['graph_dropped'] = bad
+    attach_story(out, case, docs, 'indictment')
     texts = {z['jid']: z.pop('text') for z in docs}
     json.dump(out, open(os.path.join(ROOT, 'docs', 'data', f'{case}.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
     json.dump(texts, open(os.path.join(ROOT, 'docs', 'data', f'{case}_text.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
     print(case, '文件', len(docs), '圖', len(out.get('graph', {}).get('edges', [])) if 'graph' in out else '-')
+
+def attach_story(out, case, docs, main):
+    """案件摘要＋檢調式關係圖（data_src/<case>_story.json）：每個帶 q 的項目都要逐字對上原文，對不上的整項剔除。"""
+    sp = os.path.join(ROOT, 'data_src', f'{case}_story.json')
+    if not os.path.exists(sp): return
+    st = json.load(open(sp, encoding='utf-8'))
+    import unicodedata
+    sq = lambda t: re.sub(r'\s+', '', unicodedata.normalize('NFKC', t))
+    by = {z['jid']: z['text'] for z in docs}; order = [main] + [j for j in by if j != main]
+    flat = {j: sq(by[j]) for j in order}
+    bad = []
+    def hit(q):
+        for j in order:
+            if q in by[j]: return j, by[j].find(q)
+        qq = sq(q)
+        for j in order:
+            if qq in flat[j]: return j, -1
+    def fix(lst, where):
+        keep = []
+        for it in lst:
+            h = hit(it.get('q', '')) if it.get('q') else None
+            if h: it['jid'], it['pos'] = h; keep.append(it)
+            else: bad.append((where, (it.get('q') or '')[:40]))
+        return keep
+    for s in st.get('sections', []): s['items'] = fix(s.get('items', []), 'sections')
+    ch = st.get('chart') or {}
+    if ch: ch['notes'] = fix(ch.get('notes', []), 'notes')
+    for p in st.get('timeline', []): p['items'] = fix(p.get('items', []), 'timeline')
+    out['story'] = st
+    if bad: print(case, '摘要引句對不上、已剔除：', len(bad), bad[:5])
 
 CFG_ALL = {}
 if __name__ == '__main__':

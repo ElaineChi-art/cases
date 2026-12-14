@@ -198,6 +198,18 @@ def attach_story(out, case, docs, main):
     ch = st.get('chart') or {}
     if ch: ch['notes'] = fix(ch.get('notes', []), 'notes')
     for p in st.get('timeline', []): p['items'] = fix(p.get('items', []), 'timeline')
+    def one(o, k, where):
+        if o.get(k):
+            h = hit(o[k])
+            if h: o[k + 'jid'], o[k + 'pos'] = h
+            else: bad.append((where, o[k][:40])); o[k] = ''
+    qk = st.get('quick') or {}
+    if qk:
+        one(qk, 'q', 'quick')
+        qk['keys'] = fix(qk.get('keys', []), 'keys'); qk['people'] = fix(qk.get('people', []), 'people')
+    if st.get('facts'): st['facts'] = fix(st['facts'], 'facts')
+    for ins in st.get('instances', []):
+        ins['irac'] = fix(ins.get('irac', []), 'irac'); one(ins, 'rq', 'result')
     out['story'] = st
     if bad: print(case, '摘要引句對不上、已剔除：', len(bad), bad[:5])
 

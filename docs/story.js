@@ -74,6 +74,51 @@
   .ptl .it:first-of-type .ln:before{top:7px}
   .ptl .it .tx{font-size:14.5px;line-height:1.6;padding:2px 0 10px 4px;font-family:${FONT}}
   .ptl .it:active .tx{background:var(--fill)}
+  .qk{margin:0 16px 12px;background:var(--card);border-radius:14px;padding:14px 16px 12px}
+  .qk .lb{font-size:12px;font-weight:800;color:var(--acc);letter-spacing:.06em}
+  .qk .one{font-size:16.5px;line-height:1.7;font-weight:700;margin:4px 0 10px;font-family:${FONT}}
+  .qk .now{display:flex;gap:8px;align-items:flex-start;background:var(--fill);border-radius:10px;padding:8px 10px;font-size:14px;line-height:1.6}
+  .qk .now b{flex:none;color:#c62828;font-size:12.5px;padding-top:1px}
+  .qk .keys{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 4px}
+  .qk .keys button{text-align:left;border:.5px solid var(--sep);border-radius:10px;padding:7px 9px;background:var(--card)}
+  .qk .keys .v{display:block;font-size:15px;font-weight:800;line-height:1.35;color:var(--lab);font-family:${FONT}}
+  .qk .keys .k{display:block;font-size:11.5px;color:var(--lab2);margin-top:2px}
+  .qk table{width:100%;border-collapse:collapse;margin-top:8px;font-size:13.5px;line-height:1.5}
+  .qk th{font-size:11.5px;color:var(--lab2);text-align:left;font-weight:700;padding:4px 4px;border-bottom:1px solid var(--lab)}
+  .qk td{padding:7px 4px;border-bottom:.5px solid var(--sep);vertical-align:top}
+  .qk td.n{font-weight:800;width:34%;font-family:${FONT}}
+  .qk td.n small{display:block;font-weight:400;color:var(--lab2);font-size:11.5px;font-family:-apple-system,sans-serif}
+  .qk tr{cursor:pointer}
+  .idx{margin:0 16px 12px;background:var(--card);border-radius:14px;padding:10px 12px}
+  .idx h3,.sh{font-size:17px;font-weight:800;margin:0 0 6px;font-family:${FONT}}
+  .sh{margin:18px 16px 8px}
+  .idx button{display:grid;grid-template-columns:70px 1fr;gap:8px;width:100%;text-align:left;padding:7px 0;border-top:.5px solid var(--sep);align-items:start}
+  .idx button:first-of-type{border-top:0}
+  .idx .dt{font-size:12px;font-weight:700;color:var(--lab2);font-variant-numeric:tabular-nums;padding-top:2px}
+  .idx .hd{font-size:14px;line-height:1.55;font-weight:700}
+  .lv{display:inline-block;font-size:11.5px;font-weight:800;padding:1px 7px;border-radius:5px;margin-right:6px;vertical-align:1px;color:#fff;background:#555}
+  .lv.l1{background:#1d4ed8}.lv.l2{background:#7c3aed}.lv.l3{background:#b91c1c}.lv.lc{background:#0f766e}.lv.lp{background:#a16207}
+  .fct{margin:0 16px 12px;background:var(--card);border-radius:14px;padding:6px 16px 10px}
+  .fct h4{font-size:15px;font-weight:800;margin:10px 0 2px;font-family:${FONT}}
+  .fct p{font-size:15px;line-height:1.85;margin:0;text-indent:2em;font-family:${FONT}}
+  .fct .ref,.ins .ref,.qk .ref{font-size:12px;color:var(--acc);font-weight:700;margin-left:4px;text-indent:0}
+  .ins{margin:0 16px 14px;background:var(--card);border-radius:14px;padding:12px 14px 10px;border-left:4px solid #555}
+  .ins.l1{border-left-color:#1d4ed8}.ins.l2{border-left-color:#7c3aed}.ins.l3{border-left-color:#b91c1c}.ins.lc{border-left-color:#0f766e}.ins.lp{border-left-color:#a16207}
+  .ins .top{font-size:12.5px;color:var(--lab2);font-weight:700}
+  .ins .hd{font-size:16px;font-weight:800;line-height:1.55;margin:6px 0 2px;font-family:${FONT}}
+  .ins .tt{font-size:12px;color:var(--lab2);line-height:1.5}
+  .ins .what{font-size:14px;line-height:1.6;margin:8px 0 4px;color:var(--lab)}
+  .ir{border-top:.5px solid var(--sep);padding:9px 0 6px}
+  .ir .i{font-size:15px;font-weight:800;line-height:1.55;font-family:${FONT}}
+  .ir .i:before{content:'爭點';font-size:11px;font-weight:800;color:#fff;background:#c62828;border-radius:4px;padding:1px 5px;margin-right:6px;vertical-align:2px;font-family:-apple-system,sans-serif}
+  .ir .rw{display:grid;grid-template-columns:38px 1fr;gap:4px;margin-top:5px;font-size:14px;line-height:1.65}
+  .ir .rw b{font-size:11.5px;color:var(--lab2);padding-top:2px}
+  .ir .rw.c span{font-weight:800}
+  .ins .res{background:var(--fill);border-radius:10px;padding:8px 10px;margin-top:6px;font-size:14px;line-height:1.65}
+  .ins .res b{color:#c62828;font-size:12px;margin-right:6px}
+  details.full{margin:0 0 12px}
+  details.full summary{margin:6px 16px 10px;font-size:15px;font-weight:800;color:var(--acc);list-style:none;cursor:pointer}
+  details.full summary::-webkit-details-marker{display:none}
   @media (prefers-color-scheme:dark){.ptl .ph{background:#2c2c2e;color:#fff;border-color:#888}}
   `;
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
@@ -392,25 +437,52 @@
 
   /* ---------- 總覽（範本式案件摘要） ---------- */
   const prevSum = TAB.sum, prevSumA = TABA.sum;
-  TAB.sum = async (d, id) => {
-    const S = d.story; if (!S || !(S.sections || []).length) return prevSum(d, id);
+  const LVC = lv => /一審|第一審/.test(lv) ? 'l1' : /二審|第二審|上訴/.test(lv) ? 'l2' : /三審|第三審|最高/.test(lv) ? 'l3' : /起訴|追加|替代/.test(lv) ? 'lc' : 'lp';
+  const oldSum = (d, S, ref) => {
     const main = d.docs.find(x => x.jid === d.main) || d.docs[0] || {};
-    window.__ss = [];
-    const ref = it => { window.__ss.push(it); return `<button class="ref" data-ss="${window.__ss.length - 1}">原文›</button>` };
     const f1 = S.fig1_after != null ? S.fig1_after : 1, f2 = S.fig2_after != null ? S.fig2_after : 3;
     const fig = (n, what) => what === 'chart' && S.chart ? `<div class="fig"><div class="cap">圖${n}　${esc(S.chart.title || '涉案人員與實體關係圖')}</div><button class="thumb" data-figc>${chartSVG(S.chart).svg}</button><small>點圖放大（可存成圖片）</small></div>`
       : what === 'tl' && (S.timeline || []).length ? `<div class="fig"><div class="cap">圖${n}　全案時間軸</div><button class="lnk" data-tabgo="time" style="font-size:14px">打開全案時間軸（${S.timeline.reduce((s, p) => s + p.items.length, 0)} 個時間點）›</button></div>` : '';
-    return `<div class="toc">${S.sections.map((s, i) => `<button data-toc="${i}">${esc(s.h.replace(/（.*$/, ''))}</button>`).join('')}</div>
-      <div class="ladder">${stage(d)}</div>
-      <div class="doc"><div class="ttl">${esc(S.title || '')}</div><div class="meta">${esc(main.court || '')} ${esc(main.no || '')}${d.type === 'us' ? '・起訴內容為指控，判決確定前推定無罪' : ''}</div>
+    return `<div class="doc"><div class="ttl">${esc(S.title || '')}</div><div class="meta">${esc(main.court || '')} ${esc(main.no || '')}${d.type === 'us' ? '・起訴內容為指控，判決確定前推定無罪' : ''}</div>
       ${S.sections.map((s, i) => `<h2 id="sec${i}">${esc(s.h)}</h2>${s.intro ? `<p class="intro">${esc(s.intro)}</p>` : ''}${(s.items || []).map(it => `${it.h ? `<h4>${esc(it.h)}</h4>` : ''}<p>${esc(it.p)}${ref(it)}</p>`).join('')}${i === f1 ? fig('一', 'tl') : ''}${i === f2 ? fig('二', 'chart') : ''}`).join('')}
-      </div>
-      <div class="src">本摘要每一段都附原文引句（按「原文›」核對），引句經程式逐字比對才收錄；不加入原文以外的推論。最後檢查：${esc(d.checked || '')}</div>`;
+      </div>`;
+  };
+  const strip = (t, w) => esc((t || '').replace(new RegExp('^' + w + '[:：]\\s*'), ''));
+  TAB.sum = async (d, id) => {
+    const S = d.story; if (!S || !(S.sections || []).length) return prevSum(d, id);
+    window.__ss = [];
+    const reg = it => { window.__ss.push(it); return window.__ss.length - 1 };
+    const ref = it => `<button class="ref" data-ss="${reg(it)}">原文›</button>`;
+    const refQ = (o, k) => o[k] && o[k + 'jid'] ? ref({ q: o[k], jid: o[k + 'jid'], pos: o[k + 'pos'] }) : '';
+    const Q = S.quick, I = S.instances || [], F = S.facts || [];
+    if (!Q && !I.length) return `<div class="ladder">${stage(d)}</div>` + oldSum(d, S, ref);
+    const us = d.type === 'us';
+    let h = '';
+    if (Q) h += `<div class="qk"><div class="lb">重點速覽</div><div class="one">${esc(Q.one || '')}</div>
+      ${Q.now ? `<div class="now"><b>現況</b><span>${esc(Q.now)}${refQ(Q, 'q')}</span></div>` : ''}
+      ${(Q.keys || []).length ? `<div class="keys">${Q.keys.map(k => `<button data-ss="${reg(k)}"><span class="v">${esc(k.v)}</span><span class="k">${esc(k.k)}</span></button>`).join('')}</div>` : ''}
+      ${(Q.people || []).length ? `<table><tr><th>${us ? '被告／關係人' : '被告'}</th><th>${us ? '起訴／現況' : '各審結果'}</th></tr>${Q.people.map(p => `<tr data-ss="${reg(p)}"><td class="n">${esc(p.name)}<small>${esc(p.role || '')}</small></td><td>${esc(p.result || '')}</td></tr>`).join('')}</table>` : ''}
+      </div>`;
+    h += `<div class="ladder">${stage(d)}</div>`;
+    if (I.length) h += `<div class="idx"><h3>${us ? '程序索引' : '歷審索引'}</h3>${I.map((x, i) => `<button data-ins="${i}"><span class="dt">${esc(x.date || '')}</span><span class="hd"><span class="lv ${LVC(x.lv)}">${esc(x.lv)}</span>${esc(x.head || x.title)}</span></button>`).join('')}</div>`;
+    if (F.length) h += `<div class="sh">一、基本事實</div><div class="fct">${F.map(f => `<h4>${esc(f.h)}</h4><p>${esc(f.p)}${ref(f)}</p>`).join('')}</div>`;
+    if (I.length) h += `<div class="sh">二、${us ? '各程序' : '各審級'}（IRAC）</div>` + I.map((x, i) => `<div class="ins ${LVC(x.lv)}" id="ins${i}">
+      <div class="top"><span class="lv ${LVC(x.lv)}">${esc(x.lv)}</span>${esc(x.date || '')}</div>
+      <div class="hd">${esc(x.head || '')}</div><div class="tt">${esc(x.title || '')}</div>
+      ${x.what ? `<div class="what">${esc(x.what)}</div>` : ''}
+      ${(x.irac || []).map(r => `<div class="ir"><div class="i">${strip(r.i, '爭點')}</div>
+        <div class="rw"><b>規則</b><span>${strip(r.r, '規則')}</span></div>
+        <div class="rw"><b>${us ? (/起訴/.test(x.lv) ? '指控' : '內容') : '涵攝'}</b><span>${strip(r.a, '涵攝')}</span></div>
+        <div class="rw c"><b>結論</b><span>${strip(r.c, '結論')}${ref(r)}</span></div></div>`).join('')}
+      ${x.result ? `<div class="res"><b>${us ? '結果' : '主文'}</b>${esc(x.result)}${refQ(x, 'rq')}</div>` : ''}
+      </div>`).join('');
+    h += `<details class="full"><summary>三、完整案情敘述與圖表（點開）▾</summary>${oldSum(d, S, ref)}</details>`;
+    return h + `<div class="src">${us ? '起訴內容為指控，判決確定前推定無罪。' : ''}每一段都附原文引句（按「原文›」核對），引句經程式逐字比對才收錄；各審級只引用該審裁判本身。最後檢查：${esc(d.checked || '')}</div>`;
   };
   TABA.sum = (id) => {
     const d = C[id]; if (!(d.story && (d.story.sections || []).length)) return prevSumA && prevSumA(id);
     $$('[data-ss]').forEach(b => b.onclick = () => openQ(id, window.__ss[+b.dataset.ss]));
-    $$('[data-toc]').forEach(b => b.onclick = () => { const el = $('#sec' + b.dataset.toc); if (el) window.scrollTo({ top: el.getBoundingClientRect().top + scrollY - 70, behavior: 'smooth' }) });
+    $$('[data-ins]').forEach(b => b.onclick = () => { const el = $('#ins' + b.dataset.ins); if (el) window.scrollTo({ top: el.getBoundingClientRect().top + scrollY - 150, behavior: 'smooth' }) });
     $$('#app [data-tabgo]').forEach(b => b.onclick = () => { STACK[STACK.length - 1][1] = { id, tab: b.dataset.tabgo }; render() });
     const fc = $('[data-figc]'); if (fc) fc.onclick = () => fullscreen(id, d.story.chart, d.story.chart.title || '關係圖');
   };

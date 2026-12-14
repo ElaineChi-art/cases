@@ -21,6 +21,33 @@
   .stfull .top b{flex:1;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
   .stfull .top button{font-size:14px;font-weight:700;padding:7px 12px;border-radius:999px;background:#eee;color:#000}
   .stfull .cv{flex:1;overflow:hidden;touch-action:none}
+  .stp-bar{display:flex;align-items:stretch;gap:8px;padding:8px 10px calc(env(safe-area-inset-bottom) + 8px);border-top:.5px solid #ddd;background:#fafafa;color:#000}
+  .stp-bar button{flex:none;width:46px;border-radius:12px;background:#c62828;color:#fff;font-size:26px;font-weight:700;line-height:1}
+  .stp-bar button:disabled{background:#ddd;color:#999}
+  .stp-bar .cap{flex:1;font-size:14px;line-height:1.55;max-height:5.2em;overflow:auto;font-family:${FONT}}
+  .stp-bar .cap small{color:#555;font-weight:700}
+  .stc{margin:0 16px 12px;background:var(--card);border-radius:14px;padding:12px 14px}
+  .stc .hd{display:flex;align-items:baseline;gap:8px;margin-bottom:8px}
+  .stc .hd b{font-size:24px;color:#c62828;font-family:${FONT};line-height:1}
+  .stc .hd small{font-size:13px;font-weight:700;color:var(--lab2)}
+  .stc .pr{display:grid;grid-template-columns:1fr 74px 1fr;align-items:center;gap:0;margin:6px 0}
+  .stc .bx{border:2px solid var(--lab);border-radius:2px;padding:6px 6px;text-align:center;font-size:14px;font-weight:800;line-height:1.35;font-family:${FONT};background:var(--card)}
+  .stc .bx.def{background:#e3e3e3;color:#000;box-shadow:inset 0 0 0 2px #e3e3e3,inset 0 0 0 3px #000}
+  .stc .bx small{display:block;font-weight:500;font-size:11.5px;color:var(--lab2);margin-top:2px}
+  .stc .bx.def small{color:#444}
+  .stc .bx i{display:block;font-style:normal;font-size:10.5px;font-weight:700;color:var(--acc);margin-bottom:2px}
+  .stc .ar{position:relative;text-align:center;font-size:12px;font-weight:800;color:#c62828;line-height:1.3;padding:0 3px 12px}
+  .stc .ar:after{content:'';position:absolute;left:4px;right:10px;bottom:4px;border-top:2.5px solid #c62828}
+  .stc .ar:before{content:'';position:absolute;right:2px;bottom:-1px;border-left:10px solid #c62828;border-top:6px solid transparent;border-bottom:6px solid transparent}
+  .stc .ar.dash:after{border-top-style:dashed}
+  .stc .ar.both span:before{content:'';position:absolute;left:0;bottom:-1px;border-right:10px solid #c62828;border-top:6px solid transparent;border-bottom:6px solid transparent}
+  .stc p{font-size:15px;line-height:1.75;margin:8px 0 4px;font-family:${FONT}}
+  .stc .acts{display:flex;gap:14px}
+  .cast{margin:0 16px 12px;background:var(--card);border-radius:14px;padding:10px 14px}
+  .cast h4{font-size:13px;color:var(--lab2);margin:8px 0 6px;font-weight:800}
+  .cast .cs{display:flex;flex-wrap:wrap;gap:6px}
+  .cast .cs button{border:1.5px solid var(--lab);border-radius:2px;padding:4px 8px;font-size:13px;font-weight:800;font-family:${FONT};background:var(--card);color:var(--lab)}
+  .cast .cs button.def{background:#e3e3e3;color:#000}
   .stfull .tip{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 14px);transform:translateX(-50%);background:rgba(0,0,0,.72);color:#fff;font-size:12.5px;padding:6px 12px;border-radius:999px;pointer-events:none;white-space:nowrap}
   .doc{margin:0 16px 12px;background:var(--card);border-radius:14px;padding:16px 16px 8px}
   .doc .ttl{font-size:18px;font-weight:800;line-height:1.5;text-align:center;font-family:${FONT}}
@@ -119,7 +146,9 @@
     const { B, order, W, H } = layout(ch);
     const X = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family='${FONT}'>`;
-    s += `<defs><marker id="ah" viewBox="0 0 10 10" refX="9.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#000"/></marker></defs>`;
+    const HL = opt.hl, RED = '#c62828';
+    const act = new Set(); if (HL) ch.links.filter(l => l.n === HL).forEach(l => { act.add(l.from); act.add(l.to); [l.from, l.to].forEach(i => { const p = B[i] && B[i].parent; if (p) act.add('P:' + p) }) });
+    s += `<defs><marker id="ah" viewBox="0 0 10 10" refX="9.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#000"/></marker><marker id="ahr" viewBox="0 0 10 10" refX="9.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="15" markerHeight="15" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${RED}"/></marker></defs>`;
     s += `<rect width="${W}" height="${H}" fill="#fff"/>`;
     ch.lanes.forEach((t, i) => {
       const x0 = PAD + i * (LW + GAP), cx = x0 + LW / 2;
@@ -129,10 +158,12 @@
     });
     const drawBox = b => {
       let r = '';
-      r += `<g data-box="${X(b.id)}" style="cursor:pointer">`;
+      const on = !HL || act.has(b.id), half = HL && b.isParent && act.has('P:' + b.id);
+      r += `<g data-box="${X(b.id)}" style="cursor:pointer" ${on || half ? '' : 'opacity=".22"'}>`;
       if (b.def) r += `<rect x="${b.x0}" y="${b.y0}" width="${b.w}" height="${b.h}" fill="#e3e3e3" stroke="#000" stroke-width="2"/><rect x="${b.x0 + 4}" y="${b.y0 + 4}" width="${b.w - 8}" height="${b.h - 8}" fill="none" stroke="#000" stroke-width="1.1"/>`;
       else if (b.isParent) r += `<rect x="${b.x0}" y="${b.y0}" width="${b.w}" height="${b.h}" fill="#fff" stroke="#000" stroke-width="2"/><rect x="${b.x0 + 5}" y="${b.y0 + 5}" width="${b.w - 10}" height="${b.h - 10}" fill="none" stroke="#000" stroke-width="1.1"/>`;
       else r += `<rect x="${b.x0}" y="${b.y0}" width="${b.w}" height="${b.h}" fill="#fff" stroke="#000" stroke-width="2"/>`;
+      if (HL && act.has(b.id)) r += `<rect x="${b.x0 - 4}" y="${b.y0 - 4}" width="${b.w + 8}" height="${b.h + 8}" fill="none" stroke="${RED}" stroke-width="4"/>`;
       let y = b.isParent ? b.y0 + 30 : b.cy - b.th / 2 + 16;
       for (const [t, fs, first] of b.tl) { r += `<text x="${b.cx}" y="${y}" text-anchor="middle" font-size="${fs}" ${first ? 'font-weight="700"' : ''} fill="#000">${X(t)}</text>`; y += fs * 1.45 }
       return r + '</g>';
@@ -145,7 +176,8 @@
       const a = B[l.from], b = B[l.to]; if (!a || !b) return;
       const grp = pairs[[l.from, l.to].sort().join('|')], k = grp.indexOf(l);
       const P = route(a, b, k, grp.length, l);
-      s += `<path d="M${P.map(p => p.join(',')).join('L')}" fill="none" stroke="#000" stroke-width="2" ${l.dash ? 'stroke-dasharray="8 6"' : ''} marker-end="url(#ah)" ${l.both ? 'marker-start="url(#ah)"' : ''}/>`;
+      const la = HL && l.n === HL, ld = HL && !la, mk = la ? 'ahr' : 'ah';
+      s += `<path d="M${P.map(p => p.join(',')).join('L')}" fill="none" stroke="${la ? RED : '#000'}" stroke-width="${la ? 4 : 2}" ${ld ? 'opacity=".15"' : ''} ${l.dash ? 'stroke-dasharray="8 6"' : ''} marker-end="url(#${mk})" ${l.both ? `marker-start="url(#${mk})"` : ''}/>`;
       const t = (l.n ? CIRC(l.n) : '') + (l.t || ''); if (!t) return;
       // 標籤放在：指定段 > 最長的水平段 > 最長段
       const segs = P.slice(1).map((q, i) => [P[i], q, Math.hypot(q[0] - P[i][0], q[1] - P[i][1]), Math.abs(q[1] - P[i][1]) < 1]);
@@ -180,13 +212,14 @@
       for (const f of fps) for (const sd of sides) cands.push(place(f, sd));
       let best = cands[0], bs = 1e9; for (const c of cands) { const v = hitN(c[0], c[1]); if (v < bs) { bs = v; best = c; if (!v) break } }
       const [lx, ly] = best; placed.push([lx, ly, lx + lw, ly + lh]);
-      labels += `<g data-n="${l.n || ''}" data-li="${idx}" style="cursor:pointer"><rect x="${lx}" y="${ly}" width="${lw}" height="${lh}" fill="#fff" opacity=".93"/>` +
-        lines.map((x, i) => `<text x="${lx + lw / 2}" y="${ly + 16 + i * 18}" text-anchor="middle" font-size="13.5" fill="#000" ${l.n ? 'font-weight="700"' : ''}>${X(x)}</text>`).join('') + '</g>';
+      const la2 = HL && l.n === HL;
+      labels += `<g data-n="${l.n || ''}" data-li="${idx}" style="cursor:pointer" ${HL && !la2 ? 'opacity=".15"' : ''}><rect x="${lx}" y="${ly}" width="${lw}" height="${lh}" fill="#fff" opacity=".93"/>` +
+        lines.map((x, i) => `<text x="${lx + lw / 2}" y="${ly + 16 + i * 18}" text-anchor="middle" font-size="13.5" fill="${la2 ? RED : '#000'}" ${l.n ? 'font-weight="700"' : ''}>${X(x)}</text>`).join('') + '</g>';
     });
     order.filter(b => !b.isParent).forEach(b => s += drawBox(b));
     s += labels;
     if (ch.legend) wrap(ch.legend, 14, W - PAD * 2).forEach((t, i) => s += `<text x="${PAD}" y="${H - 34 + i * 19}" font-size="14" fill="#000">${X(t)}</text>`);
-    return { svg: s + '</svg>', W, H };
+    return { svg: s + '</svg>', W, H, B };
   }
   /* ---------- 存成圖片 ---------- */
   async function savePNG(ch, name) {
@@ -223,29 +256,54 @@
     root.querySelectorAll('[data-n]').forEach(g => g.addEventListener('click', ev => { ev.stopPropagation(); const n = +g.dataset.n; if (n) noteSheet(id, ch, n) }));
     root.querySelectorAll('[data-box]').forEach(g => g.addEventListener('click', ev => { ev.stopPropagation(); boxTap(id, ch, g.dataset.box) }));
   }
-  function fullscreen(id, ch, title) {
-    const { svg, W, H } = chartSVG(ch);
+  function fullscreen(id, ch, title, step) {
+    const steps = [...new Set(ch.links.filter(l => l.n).map(l => l.n))].sort((a, b) => a - b);
+    let cur = step || 0;
     const f = document.createElement('div'); f.className = 'stfull';
-    f.innerHTML = `<div class="top"><b>${esc(title)}</b><button data-rot>轉向</button><button data-png>存圖</button><button data-x>關閉</button></div><div class="cv">${svg}</div><div class="tip">兩指縮放、拖曳；點圈碼看說明、點方框看人物</div>`;
+    f.innerHTML = `<div class="top"><b>${esc(title)}</b><button data-rot>轉向</button><button data-png>存圖</button><button data-x>關閉</button></div><div class="cv"></div>
+      <div class="stp-bar"><button data-pv>‹</button><div class="cap" data-cap></div><button data-nx>›</button></div>`;
     document.body.appendChild(f);
-    const cv = f.querySelector('.cv'), el = cv.querySelector('svg');
+    const cv = f.querySelector('.cv');
     const vw = cv.clientWidth, vh = cv.clientHeight;
-    el.setAttribute('width', vw); el.setAttribute('height', vh); el.removeAttribute('viewBox');
-    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'), inner = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-    while (el.childNodes.length) inner.appendChild(el.firstChild); g.appendChild(inner); el.appendChild(g);
-    const defs = inner.querySelector('defs'); if (defs) el.insertBefore(defs, g);
-    let rot = vh > vw && W > H * 1.15;
-    const z = d3.zoom().scaleExtent([0.1, 4]).on('zoom', e => g.setAttribute('transform', e.transform));
+    const NS = 'http://www.w3.org/2000/svg';
+    const el = document.createElementNS(NS, 'svg'); el.setAttribute('width', vw); el.setAttribute('height', vh); el.style.display = 'block'; cv.appendChild(el);
+    const g = document.createElementNS(NS, 'g'), inner = document.createElementNS(NS, 'g'); g.appendChild(inner); el.appendChild(g);
+    let W = 0, H = 0, rot = false, first = true, LB = null, userRot = null;
+    const z = d3.zoom().scaleExtent([0.1, 5]).on('zoom', e => g.setAttribute('transform', e.transform));
     d3.select(el).call(z);
-    const fitNow = () => {
-      inner.setAttribute('transform', rot ? `translate(${H},0) rotate(90)` : '');
-      const w = rot ? H : W, h = rot ? W : H, k0 = Math.min(vw / w, vh / h);
-      d3.select(el).call(z.transform, d3.zoomIdentity.translate((vw - w * k0) / 2, (vh - h * k0) / 2).scale(k0));
+    const toScr = (x, y) => rot ? [H - y, x] : [x, y];
+    const fitBox = (x0, y0, x1, y1, maxK) => {
+      const a = toScr(x0, y0), b = toScr(x1, y1);
+      const X0 = Math.min(a[0], b[0]), X1 = Math.max(a[0], b[0]), Y0 = Math.min(a[1], b[1]), Y1 = Math.max(a[1], b[1]);
+      const k = Math.min(maxK, vw / (X1 - X0), (vh - 10) / (Y1 - Y0));
+      d3.select(el).transition().duration(first ? 0 : 450).call(z.transform, d3.zoomIdentity.translate((vw - (X1 - X0) * k) / 2 - X0 * k, (vh - (Y1 - Y0) * k) / 2 - Y0 * k).scale(k));
     };
-    fitNow();
-    f.querySelector('[data-rot]').onclick = () => { rot = !rot; fitNow() };
-    bindChart(el, id, ch);
-    setTimeout(() => { const t = f.querySelector('.tip'); if (t) t.remove() }, 3500);
+    const draw = () => {
+      const n = cur ? steps[cur - 1] : 0;
+      const out = chartSVG(ch, { hl: n }); W = out.W; H = out.H; LB = out.B;
+      rot = userRot != null ? userRot : (!n && vh > vw && W > H * 1.15);
+      const tmp = document.createElement('div'); tmp.innerHTML = out.svg; const sv = tmp.firstChild;
+      inner.innerHTML = ''; while (sv.childNodes.length) inner.appendChild(sv.childNodes[0]);
+      inner.setAttribute('transform', rot ? `translate(${H},0) rotate(90)` : '');
+      bindChart(inner, id, ch);
+      const cap = f.querySelector('[data-cap]');
+      if (!n) { cap.innerHTML = `<b>全案總覽</b>　共 ${steps.length} 步，按 › 從第一步開始一步一步看`; fitBox(0, 0, W, H, 9) }
+      else {
+        const x = (ch.notes || []).find(z => z.n === n) || {};
+        cap.innerHTML = `<b style="color:#c62828;font-size:17px">${CIRC(n)}</b> <small>${esc(x.date || '')}</small>　${esc(x.text || '')}`;
+        const ids = new Set(); ch.links.filter(l => l.n === n).forEach(l => { ids.add(l.from); ids.add(l.to) });
+        const bs = [...ids].map(i => LB[i]).filter(Boolean);
+        const x0 = Math.min(...bs.map(b => b.x0)) - 90, y0 = Math.min(...bs.map(b => b.y0)) - 40, x1 = Math.max(...bs.map(b => b.x1)) + 90, y1 = Math.max(...bs.map(b => b.y1)) + 40;
+        fitBox(x0, y0, x1, y1, 1.25);
+      }
+      f.querySelector('[data-pv]').disabled = cur === 0; f.querySelector('[data-nx]').disabled = cur === steps.length;
+      first = false;
+    };
+    draw();
+    f.querySelector('[data-pv]').onclick = () => { if (cur > 0) { cur--; draw() } };
+    f.querySelector('[data-nx]').onclick = () => { if (cur < steps.length) { cur++; draw() } };
+    f.querySelector('[data-cap]').onclick = () => { const n = cur ? steps[cur - 1] : 0; if (n) noteSheet(id, ch, n) };
+    f.querySelector('[data-rot]').onclick = () => { userRot = !rot; first = true; draw() };
     f.querySelector('[data-x]').onclick = () => f.remove();
     f.querySelector('[data-png]').onclick = () => savePNG(ch, title).catch(e => toast('存圖失敗：' + e.message));
     const onPop = () => { f.remove(); removeEventListener('popstate', onPop) }; addEventListener('popstate', onPop);
@@ -262,28 +320,55 @@
 
   /* ---------- 關係圖分頁 ---------- */
   const prevGraph = TAB.graph, prevGraphA = TABA.graph;
+  const short2 = s => (s || '').replace(/^被告\s*/, '');
+  function stepCards(d, ch) {
+    const B = Object.fromEntries(ch.boxes.map(b => [b.id, b]));
+    const steps = [...new Set(ch.links.filter(l => l.n).map(l => l.n))].sort((a, b) => a - b);
+    const bx = b => `<div class="bx${b.def ? ' def' : ''}" data-cb="${esc(b.id)}"><i>${esc((ch.lanes[b.lane] || '').replace(/（.*$/, ''))}</i>${esc(b.lines[0])}${b.lines[1] ? `<small>${esc(b.lines[1])}</small>` : ''}</div>`;
+    return steps.map(n => { const x = (ch.notes || []).find(z => z.n === n) || {}; const ls = ch.links.filter(l => l.n === n);
+      return `<div class="stc"><div class="hd"><b>${CIRC(n)}</b><small>${esc(x.date || '')}</small></div>
+        ${ls.map(l => `<div class="pr">${bx(B[l.from])}<div class="ar${l.dash ? ' dash' : ''}${l.both ? ' both' : ''}"><span>${esc(l.t || '')}</span></div>${bx(B[l.to])}</div>`).join('')}
+        <p>${esc(x.text || '')}</p><div class="acts"><button class="lnk" data-sqn="${n}">原文 ›</button><button class="lnk" data-inmap="${n}">在全案圖中看這一步 ›</button></div></div>` }).join('');
+  }
   TAB.graph = async (d, id) => {
     const ch = d.story && d.story.chart; if (!ch) return prevGraph(d, id);
-    const mode = LS.get('stg', 'chart');
-    const head = `<div class="chips" id="stm" style="margin-top:2px"><button data-m="chart" class="${mode === 'chart' ? 'on' : ''}">全案關係圖</button><button data-m="focus" class="${mode === 'focus' ? 'on' : ''}">人物聚焦</button></div>`;
+    let mode = LS.get('stg2', 'steps');
+    const head = `<div class="chips" id="stm" style="margin-top:2px"><button data-m="steps" class="${mode === 'steps' ? 'on' : ''}">案情步驟</button><button data-m="chart" class="${mode === 'chart' ? 'on' : ''}">全案關係圖</button><button data-m="focus" class="${mode === 'focus' ? 'on' : ''}">人物聚焦</button></div>`;
     if (mode === 'focus') return head + await prevGraph(d, id);
-    return head + `<div class="sub" style="padding-top:0">檢調製圖格式：一欄一個陣營，灰底雙框是被告，<b>圈碼 ①②③ 依時間先後</b>標出每一步犯罪行為，下面逐一說明並連回原文。<b>點圖即全螢幕放大</b>（直拿手機會自動轉成橫向），大圖上點方框看人物、點圈碼看那一步。</div>
-      <div class="stbar"><button class="pri" data-full>⤢ 全螢幕看圖</button><button data-zm="-1">－</button><button data-zm="1">＋</button><button data-png>存成圖片</button></div>
+    const foot = `<div class="src">${d.type === 'us' ? '全部內容為起訴書指控，被告在經證明有罪前推定無罪。' : '依判決認定事實繪製；虛線為檢方主張而法院未認定或另有說明之關係。'}每則說明都已逐字比對原文。</div>`;
+    if (mode === 'steps') {
+      const B = ch.boxes; const inStep = new Set(ch.links.filter(l => l.n).flatMap(l => [l.from, l.to]));
+      return head + `<div class="sub" style="padding-top:0">照循序圖的讀法：<b>一次只看一步</b>，誰（左）對誰（右）做了什麼（紅色箭頭）、什麼時候。灰底雙框是被告，框上的藍字是他屬於哪一方。看完全部步驟，再看「全案關係圖」。</div>
+        <div class="cast">${ch.lanes.map((t, i) => { const bs = B.filter(b => b.lane === i && inStep.has(b.id)); return bs.length ? `<h4>${esc(t)}</h4><div class="cs">${bs.map(b => `<button class="${b.def ? 'def' : ''}" data-cb="${esc(b.id)}">${esc(short2(b.lines[0]))}</button>`).join('')}</div>` : '' }).join('')}</div>
+        <div class="stbar"><button class="pri" data-play>▶ 在全案圖上一步一步播放</button></div>
+        ${stepCards(d, ch)}${foot}`;
+    }
+    return head + `<div class="sub" style="padding-top:0">一欄一個陣營，灰底雙框是被告，<b>圈碼 ①②③ 依時間先後</b>。<b>點圖即全螢幕</b>（直拿手機自動轉橫向），下方 ‹ › 可一步一步看，每一步會放大並以紅色標出。</div>
+      <div class="stbar"><button class="pri" data-full>⤢ 全螢幕・逐步看</button><button data-zm="-1">－</button><button data-zm="1">＋</button><button data-png>存成圖片</button></div>
       <div class="stw" id="stw"></div>
       <div class="stleg">${esc(ch.legend || '')}</div>
       <div class="sec"><h2>圈碼說明（依時間先後）</h2></div>
-      <div class="stnotes">${(ch.notes || []).map(x => `<button class="nt" data-nt="${x.n}"><b>${CIRC(x.n)}</b><div><small>${esc(x.date || '')}</small><br><span>${esc(x.text)}</span> <span class="lnk" style="font-size:12.5px">原文 ›</span></div></button>`).join('')}</div>
-      <div class="src">${d.type === 'us' ? '全部內容為起訴書指控，被告在經證明有罪前推定無罪。' : '依判決認定事實繪製；虛線為檢方主張而法院未認定或另有說明之關係。'}每則說明都已逐字比對原文。</div>`;
+      <div class="stnotes">${(ch.notes || []).map(x => `<button class="nt" data-nt="${x.n}"><b>${CIRC(x.n)}</b><div><small>${esc(x.date || '')}</small><br><span>${esc(x.text)}</span> <span class="lnk" style="font-size:12.5px">原文 ›</span></div></button>`).join('')}</div>${foot}`;
   };
   TABA.graph = (id) => {
     const d = C[id], ch = d.story && d.story.chart;
-    $$('#stm button').forEach(b => b.onclick = () => { LS.set('stg', b.dataset.m); render() });
+    $$('#stm button').forEach(b => b.onclick = () => { LS.set('stg2', b.dataset.m); render() });
     if (!ch) return prevGraphA && prevGraphA(id);
-    if (LS.get('stg', 'chart') === 'focus') return prevGraphA && prevGraphA(id);
+    const mode = LS.get('stg2', 'steps');
+    if (mode === 'focus') return prevGraphA && prevGraphA(id);
+    const title = ch.title || '關係圖';
+    if (mode === 'steps') {
+      $$('[data-cb]').forEach(b => b.onclick = () => boxTap(id, ch, b.dataset.cb));
+      $$('[data-sqn]').forEach(b => b.onclick = () => openQ(id, ch.notes.find(z => z.n === +b.dataset.sqn)));
+      const steps = [...new Set(ch.links.filter(l => l.n).map(l => l.n))].sort((a, b) => a - b);
+      $$('[data-inmap]').forEach(b => b.onclick = () => fullscreen(id, ch, title, steps.indexOf(+b.dataset.inmap) + 1));
+      $('[data-play]').onclick = () => fullscreen(id, ch, title, 1);
+      return;
+    }
     const wr = $('#stw'); let st = inlineChart(wr, id, ch, LS.get('stk_' + id, 0) || 0);
     $$('[data-zm]').forEach(b => b.onclick = () => { const k = Math.max(st.fit, Math.min(1.4, st.kk * (b.dataset.zm > 0 ? 1.35 : 1 / 1.35))); LS.set('stk_' + id, k); st = inlineChart(wr, id, ch, k) });
-    $('[data-full]').onclick = () => fullscreen(id, ch, (d.story.chart.title || '關係圖'));
-    $('[data-png]').onclick = () => savePNG(ch, d.story.chart.title || '關係圖').catch(e => toast('存圖失敗：' + e.message));
+    $('[data-full]').onclick = () => fullscreen(id, ch, title);
+    $('[data-png]').onclick = () => savePNG(ch, title).catch(e => toast('存圖失敗：' + e.message));
     $$('[data-nt]').forEach(b => b.onclick = () => { const x = ch.notes.find(z => z.n === +b.dataset.nt); openQ(id, x) });
   };
 

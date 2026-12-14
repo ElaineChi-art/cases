@@ -128,6 +128,18 @@
   details.full{margin:0 0 12px}
   details.full summary{margin:6px 16px 10px;font-size:15px;font-weight:800;color:var(--acc);list-style:none;cursor:pointer}
   details.full summary::-webkit-details-marker{display:none}
+  .fstrip{display:flex;gap:8px;overflow-x:auto;padding:6px 0 4px;scrollbar-width:none}
+  .fstrip button{flex:none;width:118px;text-align:left;background:#fff;border:1px solid #d5d8de;border-radius:10px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  .fstrip img{display:block;width:118px;height:78px;object-fit:cover;object-position:top}
+  .fstrip span{display:block;font-size:11px;font-weight:800;color:#475569;padding:3px 7px}
+  .figv{position:fixed;inset:0;z-index:300;background:#0b0f14;display:flex;flex-direction:column}
+  .figv .fvtop{display:flex;align-items:center;justify-content:space-between;padding:calc(env(safe-area-inset-top) + 10px) 14px 10px;color:#fff;font-size:14px}
+  .figv .fvtop button{color:#7fb0ff;font-size:16px;font-weight:700;flex:none;white-space:nowrap;margin-left:10px}
+  .figv .fvimg{flex:1;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#fff;touch-action:none}
+  .figv .fvimg img{max-width:100%;max-height:100%;transform-origin:0 0}
+  .figv .fvcap{background:#11161d;color:#e5e7eb;padding:12px 16px calc(env(safe-area-inset-bottom) + 12px);font-size:14.5px;line-height:1.65;max-height:38vh;overflow:auto}
+  .figv .quote{color:#cbd5e1;border-left-color:#475569}
+  .qk .aka{font-size:11.5px;color:var(--lab2);line-height:1.55;margin-top:8px}
   @media (prefers-color-scheme:dark){.ptl .ph{background:#2c2c2e;color:#fff;border-color:#888}}
   `;
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
@@ -421,7 +433,18 @@
     if (kk <= fit + 0.001) { wrapEl.onclick = () => fullscreen(id, ch, ch.title || '關係圖') } else { wrapEl.onclick = null; bindChart(el, id, ch) }
     return { fit, kk };
   }
-  window.__story = { chartSVG, inlineChart, fullscreen, savePNG, linkColor, nodeColor, nodeIcon, openQ, CIRC };
+  function figView(id, f) {
+    const o = document.createElement('div'); o.className = 'figv';
+    o.innerHTML = `<div class="fvtop"><b>${esc(f.doc || '證據圖')}・第${f.page}頁</b><button data-fx>完成</button></div><div class="fvimg"><img src="${f.src}" alt=""></div><div class="fvcap">${esc(f.zh)}<div class="quote" style="margin:8px 0 4px">${esc(f.q)}</div><button class="lnk" data-fq>在原文中打開 ›</button></div>`;
+    document.body.appendChild(o);
+    const im = o.querySelector('img'), box = o.querySelector('.fvimg');
+    const z = d3.zoom().scaleExtent([1, 6]).on('zoom', e => im.style.transform = `translate(${e.transform.x}px,${e.transform.y}px) scale(${e.transform.k})`); d3.select(box).call(z);
+    o.querySelector('[data-fx]').onclick = () => o.remove();
+    o.querySelector('[data-fq]').onclick = () => { o.remove(); openQ(id, f) };
+  }
+  const figStrip = (d, n) => { const F = ((d.story || {}).figs || []).filter(f => n == null || f.n === n); return F.length ? `<div class="fstrip">${F.map(f => `<button data-fig="${esc(f.id)}"><img src="${f.thumb}" alt="" loading="lazy"><span>第${f.page}頁</span></button>`).join('')}</div>` : '' };
+  document.addEventListener('click', ev => { const b = ev.target.closest('[data-fig]'); if (!b) return; const cur = STACK[STACK.length - 1][1]; const d = C[cur && cur.id]; if (!d) return; const f = ((d.story || {}).figs || []).find(x => x.id === b.dataset.fig); if (f) figView(cur.id, f) });
+  window.__story = { figStrip, figView, chartSVG, inlineChart, fullscreen, savePNG, linkColor, nodeColor, nodeIcon, openQ, CIRC };
 
   /* ---------- 關係圖分頁 ---------- */
   const prevGraph = TAB.graph, prevGraphA = TABA.graph;
@@ -434,7 +457,7 @@
     return steps.map(n => { const x = (ch.notes || []).find(z => z.n === n) || {}; const ls = ch.links.filter(l => l.n === n);
       return `<div class="stc"><div class="hd"><b>${n}</b><small>${esc(x.date || '')}</small></div>
         ${ls.map(l => `<div class="pr">${bx(B[l.from])}<div class="ar${l.dash ? ' dash' : ''}${l.both ? ' both' : ''}" style="--lc:${linkColor(l, ch)}"><span>${esc(l.t || '')}</span></div>${bx(B[l.to])}</div>`).join('')}
-        <p>${esc(x.text || '')}</p><div class="acts"><button class="lnk" data-sqn="${n}">原文 ›</button><button class="lnk" data-inmap="${n}">在全案圖中看這一步 ›</button></div></div>` }).join('');
+        <p>${esc(x.text || '')}</p>${figStrip(d, n)}<div class="acts"><button class="lnk" data-sqn="${n}">原文 ›</button><button class="lnk" data-inmap="${n}">在全案圖中看這一步 ›</button></div></div>` }).join('');
   }
   TAB.graph = async (d, id) => {
     const ch = d.story && d.story.chart; if (!ch) return prevGraph(d, id);
@@ -522,7 +545,7 @@
     if (Q) h += `<div class="qk"><div class="lb">重點速覽</div><div class="one">${esc(Q.one || '')}</div>
       ${Q.now ? `<div class="now"><b>現況</b><span>${esc(Q.now)}${refQ(Q, 'q')}</span></div>` : ''}
       ${(Q.keys || []).length ? `<div class="keys">${Q.keys.map(k => `<button data-ss="${reg(k)}"><span class="v">${esc(k.v)}</span><span class="k">${esc(k.k)}</span></button>`).join('')}</div>` : ''}
-      ${(Q.people || []).length ? `<table><tr><th>${us ? '被告／關係人' : '被告'}</th><th>${us ? '起訴／現況' : '各審結果'}</th></tr>${Q.people.map((p, i) => `<tr data-ss="${reg(p)}"${i >= 5 ? ' class="more"' : ''}><td class="n">${esc(p.name)}<small>${esc(p.role || '')}</small></td><td>${esc(p.result || '')}</td></tr>`).join('')}</table>${Q.people.length > 5 ? `<button class="mbtn" data-qkm>顯示全部 ${Q.people.length} 位被告 ▾</button>` : ''}` : ''}
+      ${(Q.people || []).length ? `<table><tr><th>${us ? '被告／關係人' : '被告'}</th><th>${us ? '起訴／現況' : '各審結果'}</th></tr>${Q.people.map((p, i) => `<tr data-ss="${reg(p)}"${i >= 5 ? ' class="more"' : ''}><td class="n">${esc(p.name)}<small>${esc(p.role || '')}</small></td><td>${esc(p.result || '')}</td></tr>`).join('')}</table>${S.aka_src ? `<div class="aka">${esc(S.aka_src)}</div>` : ''}${Q.people.length > 5 ? `<button class="mbtn" data-qkm>顯示全部 ${Q.people.length} 位被告 ▾</button>` : ''}` : ''}
       </div>`;
     h += `<div class="ladder">${stage(d)}</div>`;
     if (I.length) h += `<div class="idx"><h3>${us ? '程序索引' : '歷審索引'}</h3>${I.map((x, i) => `<button data-ins="${i}"><span class="dt">${esc(x.date || '')}</span><span class="hd"><span class="lv ${LVC(x.lv)}">${esc(x.lv)}</span>${esc(x.head || x.title)}</span></button>`).join('')}</div>`;
@@ -537,7 +560,8 @@
         <div class="rw c"><b>結論</b><span>${strip(r.c, '結論')}${ref(r)}</span></div></div>`).join('')}
       ${x.result ? `<div class="res"><b>${us ? '結果' : '主文'}</b>${esc(x.result)}${refQ(x, 'rq')}</div>` : ''}
       </div>`).join('');
-    h += `<details class="full"><summary>三、完整案情敘述與圖表（點開）▾</summary>${oldSum(d, S, ref)}</details>`;
+    if ((S.figs || []).length) h += `<div class="sh">${I.length ? '三' : '二'}、證據圖表（${S.figs.length} 張，取自${esc(S.figs[0].doc || '')}）</div><div class="fct" style="padding-top:8px">${figStrip(d)}<p style="text-indent:0;font-size:13.5px;color:var(--lab2)">點圖可放大縮放並看原文說明。美國政府作品，依法可公開使用。</p></div>`;
+    h += `<details class="full"><summary>${(S.figs || []).length ? '四' : '三'}、完整案情敘述與圖表（點開）▾</summary>${oldSum(d, S, ref)}</details>`;
     return h + `<div class="src">${us ? '起訴內容為指控，判決確定前推定無罪。' : ''}每一段都附原文引句（按「原文›」核對），引句經程式逐字比對才收錄；各審級只引用該審裁判本身。最後檢查：${esc(d.checked || '')}</div>`;
   };
   TABA.sum = (id) => {

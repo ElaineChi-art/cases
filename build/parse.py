@@ -208,6 +208,7 @@ def attach_story(out, case, docs, main):
         one(qk, 'q', 'quick')
         qk['keys'] = fix(qk.get('keys', []), 'keys'); qk['people'] = fix(qk.get('people', []), 'people')
     if st.get('facts'): st['facts'] = fix(st['facts'], 'facts')
+    if st.get('figs'): st['figs'] = fix(st['figs'], 'figs')
     for ins in st.get('instances', []):
         ins['irac'] = fix(ins.get('irac', []), 'irac'); one(ins, 'rq', 'result')
     out['story'] = st

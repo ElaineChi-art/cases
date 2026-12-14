@@ -68,8 +68,8 @@
       <div class="gmk" id="gmk"></div>
       <div class="src">${d.type === 'us' ? '全部內容為起訴書指控，被告在經證明有罪前推定無罪。' : '依判決認定事實繪製。'}每則說明都已逐字比對原文。</div>`;
   };
-  TABA.map = async (id) => {
-    const d = C[id]; if (!(d.story && usable(d.story.chart))) return prevMapA && prevMapA(id);
+  async function renderD3(id) {
+    const d = C[id];
     const M = model(d), land = await getWorld(), wrap = $('#gm');
     const used = Object.keys(M.cs), pts = used.map(c => GEO[c]);
     const W = wrap.clientWidth || 360, H = Math.round(W * 0.78);
@@ -146,7 +146,7 @@
       s.ls.forEach((x, k) => drawLeg(x, true, k));
       window.__gq = { id, it: s.note };
       const fl = s.ls.map(x => `<div class="fl"><span style="color:${x.col}">${esc(x.fa)}</span>${x.a ? `<small style="color:var(--lab2)">（${esc(x.a)}）</small>` : ''} → <span style="color:${x.col}">${esc(x.fb)}</span>${x.b ? `<small style="color:var(--lab2)">（${esc(x.b)}）</small>` : ''}<div style="font-size:13.5px;color:${x.col}">${esc(x.l.t || '')}${x.l.dash ? '（未經法院認定）' : ''}</div></div>`).join('');
-      $('#gmc').innerHTML = `<div class="row1"><span class="nb">${s.n}</span><span class="dt">${esc(s.note.date || '')}</span></div>${fl}<p>${esc(s.note.text || '')}</p>${s.note.q ? '<button class="lnk" data-gq>原文 ›</button>' : ''}`;
+      $('#gmc').innerHTML = `<div class="row1"><span class="nb">${s.n}</span><span class="dt">${esc(s.note.date || '')}</span></div>${fl}<p>${esc(s.note.text || '')}</p>${ST().figStrip(d, s.n)}${s.note.q ? '<button class="lnk" data-gq>原文 ›</button>' : ''}`;
       const qb = $('[data-gq]'); if (qb) qb.onclick = () => ST().openQ(id, s.note);
     }
     const stop = () => { clearInterval(timer); timer = null; $('[data-gp]').textContent = '▶' };
@@ -160,5 +160,147 @@
     $$('[data-gs]').forEach(e => e.onclick = ev => { ev.stopPropagation(); stop(); show(M.steps.findIndex(s => s.n === +e.dataset.gs)); window.scrollTo({ top: wrap.getBoundingClientRect().top + scrollY - 140, behavior: 'smooth' }) });
     $$('[data-gc]').forEach(e => e.onclick = () => countrySheet(e.dataset.gc));
     show(0);
+  }
+  /* ---------- 3D 地球版（MapLibre GL，開源向量圖磚 OpenFreeMap；不支援 WebGL 時退回平面版） ---------- */
+  const GLV = '5.6.0';
+  const loadCSS = u => lib[u] || (lib[u] = new Promise(ok => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = u; l.onload = ok; l.onerror = ok; document.head.appendChild(l) }));
+  const hasGL = () => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')) } catch (e) { return false } };
+  const css2 = `
+  .gm.gl{height:min(118vw,560px)}
+  .gm.gl .ml{position:absolute;inset:0}
+  .gm .mk{display:flex;flex-direction:column;align-items:center;pointer-events:auto;cursor:pointer;transition:opacity .4s}
+  .gm .mk .lb{font-size:12.5px;font-weight:800;color:#0f172a;background:rgba(255,255,255,.92);padding:1px 7px;border-radius:999px;margin-bottom:3px;box-shadow:0 1px 3px rgba(0,0,0,.15);white-space:nowrap}
+  .gm .mk .ci{display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;color:#fff;font-size:12.5px;font-weight:800;border:2.5px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.25)}
+  .gm .mk.dim{opacity:.3}
+  .gm .mk.cl .lb{display:none}
+  .gm .mk.cl .ci{width:20px;height:20px;font-size:10px;border-width:2px}
+  .gm .mk.on .ci{box-shadow:0 0 0 6px rgba(198,40,40,.25),0 2px 6px rgba(0,0,0,.25)}
+  .gm .evc{position:absolute;right:10px;top:10px;width:96px;display:flex;flex-direction:column;gap:6px;pointer-events:none;animation:evin .5s ease}
+  @keyframes evin{from{opacity:0;transform:translateX(20px)}to{opacity:1;transform:none}}
+  .gm .evc .fstrip{pointer-events:auto;padding:0;flex-direction:column;gap:6px;overflow:visible}
+  .gm .evc .fstrip button:nth-child(n+4){display:none}
+  .gm .evc .fstrip button{width:96px;border:2px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.25)}
+  .gm .evc .fstrip img{width:96px;height:64px}
+  .gm .evc .fstrip span{font-size:10px;padding:2px 5px}
+  .gm .evc .tag{font-size:10.5px;font-weight:800;color:#fff;background:#b91c1c;padding:3px 0;border-radius:6px;text-align:center;white-space:nowrap}
+  .gm .dl{font-size:12px;font-weight:800;padding:3px 10px;border-radius:999px;background:#fff;border:1.5px solid;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.15)}
+  .maplibregl-ctrl-attrib{font-size:9px}
+  `;
+  { const s2 = document.createElement('style'); s2.textContent = css2; document.head.appendChild(s2) }
+  function unwrapLine(cs) { const o = [cs[0].slice()]; for (let i = 1; i < cs.length; i++) { let [x, y] = cs[i]; const px = o[i - 1][0]; while (x - px > 180) x -= 360; while (x - px < -180) x += 360; o.push([x, y]) } return o }
+  const arcCoords = (a, b) => { const f = d3.geoInterpolate(a, b); return unwrapLine(d3.range(0, 1.0001, 1 / 96).map(t => f(t))) };
+  async function renderGL(id) {
+    const d = C[id], M = model(d), wrap = $('#gm');
+    await loadCSS(`https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/${GLV}/maplibre-gl.min.css`);
+    await loadJS(`https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/${GLV}/maplibre-gl.min.js`);
+    const land = await getWorld();
+    wrap.classList.add('gl'); const box = document.createElement('div'); box.className = 'ml'; wrap.prepend(box);
+    const ev = document.createElement('div'); ev.className = 'evc'; wrap.appendChild(ev);
+    const used = Object.keys(M.cs), pts = used.map(c => GEO[c]);
+    const map = new maplibregl.Map({ container: box, style: 'https://tiles.openfreemap.org/styles/positron', center: pts[0], zoom: 1.3, attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false, touchPitch: false, fadeDuration: 0 });
+    map.touchZoomRotate.disableRotation();
+    await new Promise((ok, no) => { const t = setTimeout(() => no(new Error('timeout')), 15000); map.once('load', () => { clearTimeout(t); ok() }); map.once('error', e => { if (!map.loaded()) { clearTimeout(t); no(e.error || e) } }) });
+    try { map.setProjection({ type: 'globe' }) } catch (e) { }
+    try { map.setSky({ 'sky-color': '#cfe3ff', 'horizon-color': '#ffffff', 'fog-color': '#ffffff', 'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 5, 1, 7, 0] }) } catch (e) { }
+    for (const l of map.getStyle().layers) if (l.type === 'symbol') map.setLayoutProperty(l.id, 'visibility', 'none');
+    const isoUsed = new Set(used.map(c => ISO[c]).filter(Boolean));
+    map.addSource('hl', { type: 'geojson', data: { type: 'FeatureCollection', features: land.features.filter(f => isoUsed.has(+f.id)) } });
+    map.addLayer({ id: 'hl', type: 'fill', source: 'hl', paint: { 'fill-color': '#ef4444', 'fill-opacity': .10 } });
+    map.addLayer({ id: 'hl-l', type: 'line', source: 'hl', paint: { 'line-color': '#ef4444', 'line-opacity': .35, 'line-width': 1 } });
+    const FC = f => ({ type: 'FeatureCollection', features: f });
+    map.addSource('trail', { type: 'geojson', data: FC([]) });
+    map.addSource('now', { type: 'geojson', data: FC([]) });
+    map.addSource('dot', { type: 'geojson', data: FC([]) });
+    map.addLayer({ id: 'trail', type: 'line', source: 'trail', layout: { 'line-cap': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-width': 2.2, 'line-opacity': .45 } });
+    map.addLayer({ id: 'now-glow', type: 'line', source: 'now', layout: { 'line-cap': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-width': 11, 'line-opacity': .18, 'line-blur': 4 } });
+    map.addLayer({ id: 'now', type: 'line', source: 'now', layout: { 'line-cap': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-width': 4 } });
+    map.addLayer({ id: 'now-dash', type: 'line', source: 'now', filter: ['==', ['get', 'dash'], true], layout: { 'line-cap': 'butt' }, paint: { 'line-color': '#fff', 'line-width': 2, 'line-dasharray': [2, 2] } });
+    map.addLayer({ id: 'dot', type: 'circle', source: 'dot', paint: { 'circle-radius': 6.5, 'circle-color': '#fff', 'circle-stroke-color': ['get', 'c'], 'circle-stroke-width': 3.5 } });
+    // 國家標記
+    const MK = {};
+    for (const c of used) { const x = M.cs[c]; const el = document.createElement('div'); el.className = 'mk';
+      el.innerHTML = `<span class="lb">${esc(c)}</span><span class="ci" style="background:${x.def ? '#d32f2f' : '#475569'}">${x.ppl.length}</span>`;
+      el.onclick = e => { e.stopPropagation(); countrySheet(c) };
+      MK[c] = el; new maplibregl.Marker({ element: el, anchor: 'bottom', opacityWhenCovered: '0' }).setLngLat(GEO[c]).addTo(map) }
+    function declutter() { // 標記太近時，次要的縮小、隱藏國名
+      const ord = used.slice().sort((a, b) => (MK[b].classList.contains('on') - MK[a].classList.contains('on')) || (M.cs[b].ppl.length - M.cs[a].ppl.length)), put = [];
+      for (const c of ord) { const p = map.project(GEO[c]); const near = put.some(q => Math.hypot(q.x - p.x, q.y - p.y) < 58); MK[c].classList.toggle('cl', near); if (!near) put.push(p) }
+    }
+    map.on('moveend', declutter); map.on('zoomend', declutter);
+    function countrySheet(c) { const x = M.cs[c]; sheet(`<h3>${esc(c)}</h3><div class="kv">${x.ppl.length} 個關係人${x.def ? '・含被告' : ''}</div><p style="font-size:15px;line-height:1.7">${x.ppl.map(esc).join('、')}</p>${x.steps.size ? `<div class="kv">涉及步驟：${[...x.steps].sort((a, b) => a - b).map(n => ST().CIRC(n)).join(' ')}</div>` : ''}`) }
+    let popups = [], raf = 0, timer = null;
+    const T = M.steps.length; let cur = 0; const rng = $('#gmr'); rng.max = T;
+    const bounds = cs => { // 經度取最短的包法（跨太平洋時不要繞過大西洋）
+      const P = [...new Set(cs)].map(c => GEO[c]); const xs = P.map(p => p[0]).sort((a, b) => a - b);
+      let gap = 360 - (xs[xs.length - 1] - xs[0]), cut = null;
+      for (let i = 1; i < xs.length; i++) if (xs[i] - xs[i - 1] > gap) { gap = xs[i] - xs[i - 1]; cut = xs[i] }
+      const b = new maplibregl.LngLatBounds(); P.forEach(([x, y]) => b.extend([cut != null && x >= cut ? x - 360 : x, y])); return b };
+    function camera(cs) {
+      if (!cs.length) return;
+      if (cs.length === 1 || cs.every(c => c === cs[0])) map.flyTo({ center: GEO[cs[0]], zoom: 3.4, duration: 1500, essential: true });
+      else map.fitBounds(bounds(cs), { padding: { top: 70, bottom: 90, left: 50, right: 50 }, maxZoom: 3.6, duration: 1700, essential: true });
+    }
+    function animate(legs) {
+      cancelAnimationFrame(raf); const t0 = performance.now(), D = 1300, LOOP = 1900;
+      const tick = now => {
+        const t = now - t0, p = Math.min(1, t / D);
+        map.getSource('now').setData(FC(legs.map(x => ({ type: 'Feature', properties: { c: x.col, dash: !!x.l.dash }, geometry: { type: 'LineString', coordinates: x.arc.slice(0, Math.max(2, Math.ceil(p * x.arc.length))) } }))));
+        const q = ((t - D) % LOOP + LOOP) % LOOP / LOOP;
+        map.getSource('dot').setData(FC(t < D ? [] : legs.map(x => { const i = Math.min(x.arc.length - 1, Math.floor(d3.easeCubicInOut(q) * (x.arc.length - 1))); return { type: 'Feature', properties: { c: x.col }, geometry: { type: 'Point', coordinates: x.arc[i] } } })));
+        raf = requestAnimationFrame(tick);
+      };
+      raf = requestAnimationFrame(tick);
+    }
+    function show(i) {
+      if (!document.body.contains(wrap)) { cancelAnimationFrame(raf); return }
+      cur = Math.max(0, Math.min(T, i)); rng.value = cur;
+      popups.forEach(p => p.remove()); popups = []; cancelAnimationFrame(raf);
+      const lim = cur === T ? T : cur;
+      const trail = M.steps.slice(0, lim).flatMap(s => s.ls.filter(x => x.a && x.b && x.a !== x.b).map(x => ({ type: 'Feature', properties: { c: x.col }, geometry: { type: 'LineString', coordinates: arcCoords(GEO[x.a], GEO[x.b]) } })));
+      map.getSource('trail').setData(FC(trail)); map.getSource('now').setData(FC([])); map.getSource('dot').setData(FC([]));
+      const on = cur === T ? null : new Set(M.steps[cur].ls.flatMap(x => [x.a, x.b]).filter(Boolean));
+      for (const c of used) { MK[c].classList.toggle('dim', !!on && !on.has(c)); MK[c].classList.toggle('on', !!on && on.has(c)) }
+      declutter();
+      $('#gmn').textContent = cur === T ? `全案跨國網絡・${T} 個步驟` : `第 ${cur + 1} / ${T} 步`;
+      ev.innerHTML = '';
+      if (cur === T) {
+        camera(used);
+        const cross = M.steps.flatMap(s => s.ls.filter(x => x.a && x.b && x.a !== x.b));
+        map.getSource('trail').setData(FC(cross.map(x => ({ type: 'Feature', properties: { c: x.col }, geometry: { type: 'LineString', coordinates: arcCoords(GEO[x.a], GEO[x.b]) } }))));
+        $('#gmc').innerHTML = `<div class="row1"><span class="nb" style="background:#111">全</span><span class="dt">全案總覽</span></div><div class="fl">${used.length} 個國家／地區、${cross.length} 條跨國往來</div><p>線的顏色同關係圖（紅＝賄賂、綠＝金流、藍＝指揮、青＝採購／轉運、桃紅＝洩漏秘密）。可以拖曳旋轉地球、兩指縮放；點國家看當地關係人；按 ‹ 回到任一步。</p>`;
+        return;
+      }
+      const s = M.steps[cur];
+      const legs = s.ls.filter(x => x.a && x.b && x.a !== x.b).map(x => ({ ...x, arc: arcCoords(GEO[x.a], GEO[x.b]) }));
+      if (legs.length) animate(legs);
+      s.ls.filter(x => !(x.a && x.b && x.a !== x.b) && (x.a || x.b)).forEach((x, k) => { const c = x.a || x.b;
+        const el = document.createElement('div'); el.className = 'dl'; el.style.borderColor = x.col; el.style.color = x.col; const sn = t => t.split('（')[0].replace(/^被告\s*/, '').slice(0, 10); el.textContent = `${c}境內：${sn(x.fa)} → ${sn(x.fb)}`;
+        popups.push(new maplibregl.Marker({ element: el, anchor: 'top', offset: [0, 8 + k * 28] }).setLngLat(GEO[c]).addTo(map)) });
+      camera(s.ls.flatMap(x => [x.a, x.b]).filter(Boolean));
+      const fs = ST().figStrip(d, s.n); if (fs) { const k = ((d.story || {}).figs || []).filter(f => f.n === s.n).length; ev.innerHTML = `<span class="tag">起訴證據圖 ${k}</span>` + fs };
+      window.__gq = { id, it: s.note };
+      const fl = s.ls.map(x => `<div class="fl"><span style="color:${x.col}">${esc(x.fa)}</span>${x.a ? `<small style="color:var(--lab2)">（${esc(x.a)}）</small>` : ''} → <span style="color:${x.col}">${esc(x.fb)}</span>${x.b ? `<small style="color:var(--lab2)">（${esc(x.b)}）</small>` : ''}<div style="font-size:13.5px;color:${x.col}">${esc(x.l.t || '')}${x.l.dash ? '（未經法院認定）' : ''}</div></div>`).join('');
+      $('#gmc').innerHTML = `<div class="row1"><span class="nb">${s.n}</span><span class="dt">${esc(s.note.date || '')}</span></div>${fl}<p>${esc(s.note.text || '')}</p>${s.note.q ? '<button class="lnk" data-gq>原文 ›</button>' : ''}`;
+      const qb = $('[data-gq]'); if (qb) qb.onclick = () => ST().openQ(id, s.note);
+    }
+    const stop = () => { clearInterval(timer); timer = null; $('[data-gp]').textContent = '▶' };
+    $('[data-gp]').onclick = () => { if (timer) return stop(); if (cur >= T) show(0); $('[data-gp]').textContent = '❚❚'; timer = setInterval(() => { if (!document.body.contains(wrap)) return stop(); if (cur >= T) return stop(); show(cur + 1) }, 4200) };
+    $$('[data-g]').forEach(b => b.onclick = () => { stop(); show(cur + +b.dataset.g) });
+    rng.oninput = () => { stop(); show(+rng.value) };
+    $('#gmk').innerHTML = '<h3>各國／地區在本案的角色</h3>' + used.slice().sort((a, b) => M.cs[b].ppl.length - M.cs[a].ppl.length).map(c => { const x = M.cs[c];
+      return `<button class="ct" data-gc="${esc(c)}"><b style="color:${x.def ? '#d32f2f' : 'var(--lab)'}">${esc(c)}</b><span class="ppl">${x.ppl.map(esc).join('、')}</span>${x.steps.size ? `<span class="sx">${[...x.steps].sort((a, b) => a - b).map(n => `<i style="background:#475569" data-gs="${n}">${ST().CIRC(n)}</i>`).join('')}</span>` : ''}</button>` }).join('');
+    $$('[data-gs]').forEach(e => e.onclick = ev2 => { ev2.stopPropagation(); stop(); show(M.steps.findIndex(s => s.n === +e.dataset.gs)); window.scrollTo({ top: wrap.getBoundingClientRect().top + scrollY - 140, behavior: 'smooth' }) });
+    $$('[data-gc]').forEach(e => e.onclick = () => countrySheet(e.dataset.gc));
+    const at = box.querySelector('.maplibregl-ctrl-attrib'); if (at) { at.classList.remove('maplibregl-compact-show'); at.removeAttribute('open') }
+    map.fitBounds(bounds(used), { padding: 60, maxZoom: 3.6, duration: 0 });
+    show(0);
+  }
+  TABA.map = async (id) => {
+    const d = C[id]; if (!(d.story && usable(d.story.chart))) return prevMapA && prevMapA(id);
+    if (hasGL() && !LS.get('flatmap', false)) {
+      try { await renderGL(id); return } catch (e) { console.warn('3D 地圖載入失敗，改用平面版', e); const w = $('#gm'); if (w) { w.classList.remove('gl'); w.innerHTML = '<div class="cnt" id="gmn"></div>' } }
+    }
+    await renderD3(id);
   };
+
 })();

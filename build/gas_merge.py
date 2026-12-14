@@ -5,7 +5,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 u, t = os.environ.get('GAS_URL'), os.environ.get('GAS_TOKEN')
 if not u or not t: print('沒有設定 GAS，略過'); raise SystemExit
 try:
-    js = json.loads(urllib.request.urlopen(u + '?' + urllib.parse.urlencode({'a': 'list', 't': t}), timeout=60).read())
+    js = json.loads(urllib.request.urlopen(urllib.request.Request(u, data=json.dumps({'a': 'list', 't': t}).encode(), headers={'Content-Type': 'text/plain'}), timeout=60).read())
 except Exception as e: print('讀不到追蹤清單：', e); raise SystemExit
 if not js.get('ok'): print('GAS 錯誤', js); raise SystemExit
 cp, ip = os.path.join(ROOT, 'data_src', 'cases.json'), os.path.join(ROOT, 'data_src', 'index.json')

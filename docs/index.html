@@ -81,7 +81,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 <div id="app"><div style="padding:140px 20px;text-align:center;color:#8e8e93;font-size:15px">載入中…<br><small>第一次開啟需要下載資料，約數秒到半分鐘</small></div></div>
 <div class="sheet" id="sheet"></div>
 <div class="toast" id="toast"></div>
-<script src="/apps/unlock.js"></script>
+<script src="/apps/unlock.js?v=2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
 <script>
 'use strict';
@@ -102,8 +102,8 @@ const GAS='https://script.google.com/macros/s/AKfycbxFHG-L4r0NOBb-F5YppiGBvi_8CU
 async function gasTok(){const k=LS.get('k',null);if(!k)throw new Error('LOCK');const kb=Uint8Array.from(atob(k.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-k.length%4)%4)),c=>c.charCodeAt(0));
   const key=await crypto.subtle.importKey('raw',kb,{name:'HMAC',hash:'SHA-256'},false,['sign']);const sig=new Uint8Array(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode('cases-gas')));
   return btoa(String.fromCharCode(...sig)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'').slice(0,32)}
-async function gas(a,q={}){const u=new URL(GAS);u.searchParams.set('a',a);u.searchParams.set('t',await gasTok());for(const[k,v]of Object.entries(q))u.searchParams.set(k,v);
-  let r;try{r=await fetch(u,{cache:'no-store'})}catch(e){throw new Error('連不上雲端，請確認網路後再試')}
+async function gas(a,q={}){const body=JSON.stringify(Object.assign({a,t:await gasTok()},q));   // 用 POST 送，憑證不出現在網址
+  let r;try{r=await fetch(GAS,{method:'POST',headers:{'Content-Type':'text/plain'},body,cache:'no-store'})}catch(e){throw new Error('連不上雲端，請確認網路後再試')}
   if(!r.ok)throw new Error('雲端回應 '+r.status);const j=await r.json();if(!j.ok)throw new Error(j.err||'雲端錯誤');return j}
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-unlock]');if(!b||!window.KeyUnlock)return;e.preventDefault();const k=await KeyUnlock.ask('案件追蹤');if(k){LS.set('k',k);location.reload()}});
 const C={};const getCase=async n=>C[n]||(C[n]=await load(n));const T={};const getText=async n=>T[n]||(T[n]=await load(n+'_text'));

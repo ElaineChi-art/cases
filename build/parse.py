@@ -142,5 +142,6 @@ def build_us(case):
 if __name__ == '__main__':
     CFG = {c['id']: c for c in json.load(open(os.path.join(ROOT, 'data_src', 'cases.json')))}
     for c in (sys.argv[1:] or [os.path.basename(x) for x in glob.glob(os.path.join(ROOT, 'raw', '*'))]):
+        if c not in CFG: print(c, '已不在追蹤清單，略過'); continue
         (build_us if CFG.get(c, {}).get('type') == 'us' else build)(c)
     import shutil; shutil.copy(os.path.join(ROOT, 'data_src', 'index.json'), os.path.join(ROOT, 'docs', 'data', 'index.json'))

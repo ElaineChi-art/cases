@@ -421,7 +421,7 @@
     if (kk <= fit + 0.001) { wrapEl.onclick = () => fullscreen(id, ch, ch.title || '關係圖') } else { wrapEl.onclick = null; bindChart(el, id, ch) }
     return { fit, kk };
   }
-  window.__story = { chartSVG, inlineChart, fullscreen, savePNG };
+  window.__story = { chartSVG, inlineChart, fullscreen, savePNG, linkColor, nodeColor, nodeIcon, openQ, CIRC };
 
   /* ---------- 關係圖分頁 ---------- */
   const prevGraph = TAB.graph, prevGraphA = TABA.graph;

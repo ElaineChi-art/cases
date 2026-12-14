@@ -272,6 +272,7 @@ render();
 if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update());let rl=0;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!rl&&!sessionStorage.getItem('swrl')){rl=1;sessionStorage.setItem('swrl',1);location.reload()}})}
 </script>
 <script src="views.js?v=2"></script>
-<script src="story.js?v=6"></script>
+<script src="story.js?v=7"></script>
+<script src="geomap.js?v=1"></script>
 </body>
 </html>

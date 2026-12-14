@@ -173,6 +173,24 @@ CFG_ALL = {}
 if __name__ == '__main__':
     CFG = {c['id']: c for c in json.load(open(os.path.join(ROOT, 'data_src', 'cases.json')))}
     CFG_ALL.update(CFG)
+    # 本機抓過、雲端抓不到的原始文件，用加密快照補回（只補缺的，不覆蓋雲端新抓的）
+    for c in CFG:
+        sp = os.path.join(ROOT, 'data_src', c + '_raw.json')
+        if not os.path.exists(sp): continue
+        rd = os.path.join(ROOT, 'raw', c); os.makedirs(rd, exist_ok=True); n = 0
+        for fn, txt in json.load(open(sp, encoding='utf-8')).items():
+            fp = os.path.join(rd, fn)
+            if fn == '_index.json' and os.path.exists(fp):
+                old = json.load(open(fp, encoding='utf-8')); new = json.loads(txt)
+                if isinstance(old, dict) and isinstance(new, dict):
+                    for k, v in new.items():
+                        if isinstance(v, list) and isinstance(old.get(k), list):
+                            seen = {json.dumps(x, sort_keys=True, ensure_ascii=False) for x in old[k]}
+                            old[k] += [x for x in v if json.dumps(x, sort_keys=True, ensure_ascii=False) not in seen]
+                        else: old.setdefault(k, v)
+                    json.dump(old, open(fp, 'w', encoding='utf-8'), ensure_ascii=False); continue
+            if not os.path.exists(fp): open(fp, 'w', encoding='utf-8').write(txt); n += 1
+        if n: print(c, '從快照補回', n, '份')
     for c in (sys.argv[1:] or [os.path.basename(x) for x in glob.glob(os.path.join(ROOT, 'raw', '*'))]):
         if c not in CFG: print(c, '已不在追蹤清單，略過'); continue
         (build_us if CFG.get(c, {}).get('type') == 'us' else build)(c)

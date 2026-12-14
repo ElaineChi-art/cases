@@ -81,6 +81,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 <div id="app"></div>
 <div class="sheet" id="sheet"></div>
 <div class="toast" id="toast"></div>
+<script src="/apps/unlock.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
 <script>
 'use strict';
@@ -94,7 +95,7 @@ const CHEV='<svg class="chev" viewBox="0 0 8 13"><path d="M1 1l5.5 5.5L1 12" fil
 async function load(name){try{const r=await fetch('data/'+name+'.json');if(r.ok)return r.json()}catch(e){}
   const k=LS.get('k',null);if(!k)throw new Error('LOCK');const kb=Uint8Array.from(atob(k.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-k.length%4)%4)),c=>c.charCodeAt(0));
   const r=await fetch('data/'+name+'.enc',{cache:'no-cache'});if(!r.ok)throw new Error('找不到資料 '+name);const b=new Uint8Array(await r.arrayBuffer());
-  const key=await crypto.subtle.importKey('raw',kb,'AES-GCM',false,['decrypt']);const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12),additionalData:new TextEncoder().encode('cases')},key,b.slice(12));
+  const key=await crypto.subtle.importKey('raw',kb,'AES-GCM',false,['decrypt']);let pt;try{pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(0,12),additionalData:new TextEncoder().encode('cases')},key,b.slice(12))}catch(e){LS.set('k',null);throw new Error('LOCK')}
   return JSON.parse(await new Response(new Blob([pt]).stream().pipeThrough(new DecompressionStream('gzip'))).text())}
 /* 自己的雲端（她的 Google Apps Script）：搜尋美國案卷、新增/停止追蹤。憑證由鑰匙在手機上算出，不寫在網頁裡 */
 const GAS='https://script.google.com/macros/s/AKfycbxFHG-L4r0NOBb-F5YppiGBvi_8CU12SbP8AN6rsVunarxgXW5_ZWaYfE_c4Ymb1kGggA/exec';
@@ -104,14 +105,15 @@ async function gasTok(){const k=LS.get('k',null);if(!k)throw new Error('LOCK');c
 async function gas(a,q={}){const u=new URL(GAS);u.searchParams.set('a',a);u.searchParams.set('t',await gasTok());for(const[k,v]of Object.entries(q))u.searchParams.set(k,v);
   let r;try{r=await fetch(u,{cache:'no-store'})}catch(e){throw new Error('連不上雲端，請確認網路後再試')}
   if(!r.ok)throw new Error('雲端回應 '+r.status);const j=await r.json();if(!j.ok)throw new Error(j.err||'雲端錯誤');return j}
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-unlock]');if(!b||!window.KeyUnlock)return;e.preventDefault();const k=await KeyUnlock.ask('案件追蹤');if(k){LS.set('k',k);location.reload()}});
 const C={};const getCase=async n=>C[n]||(C[n]=await load(n));const T={};const getText=async n=>T[n]||(T[n]=await load(n+'_text'));
 /* 路由 */
 let STACK=[['home']];
 function go(v,a){STACK.push([v,a]);render()}function back(){STACK.pop();if(!STACK.length)STACK=[['home']];render()}
 function frame(title,body,{big=false}={}){const cb=STACK.length>1;return `<div class="nav">${cb?`<button class="back" id="bk"><svg width="12" height="20" viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>返回</button>`:'<span style="min-width:64px"></span>'}<div class="ttl">${big?'':esc(title)}</div><div class="r"></div></div>${big?`<div class="big">${esc(title)}</div>`:''}${body}`}
 const V={},A={};
-async function render(){const [v,a]=STACK[STACK.length-1];closeSheet();try{$('#app').innerHTML=await V[v](a)}catch(e){$('#app').innerHTML=frame('案件追蹤',e.message==='LOCK'?'<div class="empty" style="padding-top:60px">這個 App 的資料有加密。<br>請用你的專屬連結打開一次。</div>':`<div class="empty">載入失敗：${esc(e.message)}</div>`,{big:true})}
-  const b=$('#bk');if(b)b.onclick=back;window.scrollTo(0,0);if(A[v])A[v](a)}
+async function render(){const [v,a]=STACK[STACK.length-1];closeSheet();try{$('#app').innerHTML=await V[v](a)}catch(e){$('#app').innerHTML=frame('案件追蹤',e.message==='LOCK'?'<div class="empty" style="padding-top:60px">這個 App 的資料有加密。<br>第一次使用請輸入解鎖碼。<br><button data-unlock style="margin-top:14px;background:#2f6bff;color:#fff;border-radius:12px;padding:11px 20px;font-weight:700;border:0;font-size:15px">輸入解鎖碼</button></div>':`<div class="empty">載入失敗：${esc(e.message)}</div>`,{big:true})}
+  const b=$('#bk');if(b)b.onclick=back;window.scrollTo(0,0);if(A[v]&&!$('#app [data-unlock]'))A[v](a)}
 /* ── 首頁：案件清單 ── */
 let CASES=[];
 V.home=async()=>{CASES=await load('index');let h='';for(const c of CASES){const d=await getCase(c.id);const seen=LS.get('seen_'+c.id,[]);const nw=d.docs.filter(x=>!seen.includes(x.jid)).length;const last=d.docs[d.docs.length-1]||{date:'',court:'',kind:'尚無文件'};

@@ -28,26 +28,31 @@
   .stp-bar .cap small{color:#555;font-weight:700}
   .stc{margin:0 16px 12px;background:var(--card);border-radius:14px;padding:12px 14px}
   .stc .hd{display:flex;align-items:baseline;gap:8px;margin-bottom:8px}
-  .stc .hd b{font-size:24px;color:#c62828;font-family:${FONT};line-height:1}
+  .stc .hd b{display:inline-flex;width:28px;height:28px;border-radius:50%;background:#c62828;color:#fff;font-size:15px;font-weight:800;align-items:center;justify-content:center;line-height:1}
   .stc .hd small{font-size:13px;font-weight:700;color:var(--lab2)}
   .stc .pr{display:grid;grid-template-columns:1fr 74px 1fr;align-items:center;gap:0;margin:6px 0}
-  .stc .bx{border:2px solid var(--lab);border-radius:2px;padding:6px 6px;text-align:center;font-size:14px;font-weight:800;line-height:1.35;font-family:${FONT};background:var(--card)}
-  .stc .bx.def{background:#e3e3e3;color:#000;box-shadow:inset 0 0 0 2px #e3e3e3,inset 0 0 0 3px #000}
+  .stc .bx{border:1.2px solid #d5d8de;border-radius:12px;padding:8px 6px 7px;text-align:center;font-size:14px;font-weight:800;line-height:1.35;background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.07)}
+  .stc .bx.def{border:2px solid #d32f2f}
+  .stc .bx .av{display:flex;width:34px;height:34px;margin:2px auto 4px;border-radius:50%;align-items:center;justify-content:center}
+  .stc .bx .av.sq{border-radius:9px}
+  .stc .bx .av svg{width:22px;height:22px}
   .stc .bx small{display:block;font-weight:500;font-size:11.5px;color:var(--lab2);margin-top:2px}
-  .stc .bx.def small{color:#444}
-  .stc .bx i{display:block;font-style:normal;font-size:10.5px;font-weight:700;color:var(--acc);margin-bottom:2px}
-  .stc .ar{position:relative;text-align:center;font-size:12px;font-weight:800;color:#c62828;line-height:1.3;padding:0 3px 12px}
-  .stc .ar:after{content:'';position:absolute;left:4px;right:10px;bottom:4px;border-top:2.5px solid #c62828}
-  .stc .ar:before{content:'';position:absolute;right:2px;bottom:-1px;border-left:10px solid #c62828;border-top:6px solid transparent;border-bottom:6px solid transparent}
+  .stc .bx i{display:block;font-style:normal;font-size:10.5px;font-weight:800;margin-bottom:2px}
+  .stc .bx em{display:inline-block;font-style:normal;font-size:10.5px;font-weight:800;color:#fff;background:#d32f2f;border-radius:999px;padding:0 6px;margin-bottom:2px}
+  .stc .ar{position:relative;text-align:center;font-size:12px;font-weight:800;color:var(--lc,#c62828);line-height:1.3;padding:0 3px 12px}
+  .stc .ar:after{content:'';position:absolute;left:4px;right:10px;bottom:4px;border-top:2.5px solid var(--lc,#c62828)}
+  .stc .ar:before{content:'';position:absolute;right:2px;bottom:-1px;border-left:10px solid var(--lc,#c62828);border-top:6px solid transparent;border-bottom:6px solid transparent}
   .stc .ar.dash:after{border-top-style:dashed}
-  .stc .ar.both span:before{content:'';position:absolute;left:0;bottom:-1px;border-right:10px solid #c62828;border-top:6px solid transparent;border-bottom:6px solid transparent}
-  .stc p{font-size:15px;line-height:1.75;margin:8px 0 4px;font-family:${FONT}}
+  .stc .ar.both span:before{content:'';position:absolute;left:0;bottom:-1px;border-right:10px solid var(--lc,#c62828);border-top:6px solid transparent;border-bottom:6px solid transparent}
+  .stc p{font-size:15px;line-height:1.75;margin:10px 0 4px}
   .stc .acts{display:flex;gap:14px}
   .cast{margin:0 16px 12px;background:var(--card);border-radius:14px;padding:10px 14px}
-  .cast h4{font-size:13px;color:var(--lab2);margin:8px 0 6px;font-weight:800}
+  .cast h4{font-size:12.5px;color:#fff;margin:10px 0 6px;font-weight:800;display:inline-block;padding:3px 10px;border-radius:999px}
   .cast .cs{display:flex;flex-wrap:wrap;gap:6px}
-  .cast .cs button{border:1.5px solid var(--lab);border-radius:2px;padding:4px 8px;font-size:13px;font-weight:800;font-family:${FONT};background:var(--card);color:var(--lab)}
-  .cast .cs button.def{background:#e3e3e3;color:#000}
+  .cast .cs button{display:inline-flex;align-items:center;gap:6px;border:1.2px solid #d5d8de;border-radius:999px;padding:3px 10px 3px 3px;font-size:13px;font-weight:800;background:var(--card);color:var(--lab)}
+  .cast .cs button.def{border:1.6px solid #d32f2f}
+  .cast .cs button span{display:inline-flex;width:22px;height:22px;border-radius:50%;align-items:center;justify-content:center}
+  .cast .cs button span svg{width:15px;height:15px}
   .stfull .tip{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 14px);transform:translateX(-50%);background:rgba(0,0,0,.72);color:#fff;font-size:12.5px;padding:6px 12px;border-radius:999px;pointer-events:none;white-space:nowrap}
   .doc{margin:0 16px 12px;background:var(--card);border-radius:14px;padding:16px 16px 8px}
   .doc .ttl{font-size:18px;font-weight:800;line-height:1.5;text-align:center;font-family:${FONT}}
@@ -128,7 +133,23 @@
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
 
   /* ---------- 版面計算 ---------- */
-  const LW = 300, GAP = 104, RH = 118, PAD = 22, TOP = 66;
+  const LW = 300, GAP = 104, RH = 118, PAD = 22, TOP = 72;
+  const SANS = '-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif';
+  const LANEC = ['#c62828', '#6a1b9a', '#1565c0', '#2e7d32', '#00838f', '#ef6c00'];
+  const NODEC = { def: '#d32f2f', person: '#78909c', org: '#2e7d32', gov: '#5e35b1', account: '#00838f', wallet: '#00838f', place: '#8d6e63', thing: '#546e7a' };
+  const NICON = {
+    person: 'M0-7a5 5 0 1 0 0.01 0zM-9 9c0-6 4-8 9-8s9 2 9 8z',
+    org: 'M-8 9V-6l8-4 8 4V9zM-4-2h3v3h-3zM1-2h3v3H1zM-4 4h3v3h-3zM1 4h3v3H1z',
+    gov: 'M-9 9h18M-8 7h16M-6 6V-2M-2 6V-2M2 6V-2M6 6V-2M-9-3L0-9 9-3z',
+    account: 'M-9-4L0-9 9-4zM-7-3v8M-2.5-3v8M2.5-3v8M7-3v8M-9 7h18',
+    place: 'M0 9C-6 2-7-1-7-3a7 7 0 0 1 14 0c0 2-1 5-7 12zM0-6a3 3 0 1 0 .01 0z',
+    thing: 'M-6-9h8l5 5V9H-6zM2-9v5h5',
+    wallet: 'M-9-5h15a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H-9zM3 0h6v3H3z',
+  };
+  const LKIND = [[/未認定|起訴，/, null], [/賄|行賄|收受/, '#d32f2f'], [/圖利|容積|獎勵/, '#ef6c00'], [/萬|億|元|美元|\$|匯|款|捐|支付|資金|轉帳|洗錢|提領|支票|薪資|授權費|比特幣|挖幣/, '#2e7d32'], [/指示|交辦|指揮|指定|要求|准|核|命|央求|介紹|協調|風控/, '#1565c0'], [/掌控|控制|持股|成立|擁有|執行長|所有人|任職/, '#6a1b9a'], [/洩漏|翻拍|下載|上傳|刪除|電郵|開檔|連線|帳號/, '#ad1457'], [/轉運|出口|運往|下單|採購|禁售/, '#00838f'], [/販運|勞動|詐騙|被害/, '#b71c1c']];
+  const linkColor = (l, ch) => { if (l.color) return l.color; const nt = ch && l.n && (ch.notes || []).find(z => z.n === l.n); if (nt && /賄款|賄賂|行賄/.test(nt.text || '') && /萬|億|元|捐|支票|款/.test(l.t || '')) return '#d32f2f'; for (const [re, c] of LKIND) if (c && re.test(l.t || '')) return c; return '#455a64' };
+  const nodeColor = b => b.def ? NODEC.def : NODEC[b.kind] || NODEC.person;
+  const nodeIcon = b => NICON[b.kind === 'land' ? 'place' : b.kind === 'doc' ? 'thing' : b.kind] || NICON.person;
   const tw = (s, fs) => { let w = 0; for (const ch of s) w += ch.charCodeAt(0) > 255 ? fs : fs * 0.56; return w };
   function wrap(s, fs, maxW) {
     const out = []; let cur = '';
@@ -148,18 +169,29 @@
     for (const b0 of ch.boxes) {
       const b = Object.assign({}, b0); B[b.id] = b; order.push(b);
       b.x0 = PAD + b.lane * (LW + GAP) + (b.x || 0) * LW; b.w = (b.w || 1) * LW; b.y0 = TOP + (b.row || 0) * RH;
-      const inner = b.w - 14; b.tl = [];
-      b.lines.forEach((l, i) => { const fs = i === 0 ? 16 : 13.5; wrap(l, fs, inner).forEach(t => b.tl.push([t, fs, i === 0])) });
-      const th = b.tl.reduce((s, [, fs]) => s + fs * 1.45, 0);
       b.isParent = ch.boxes.some(x => x.parent === b.id);
-      b.h = Math.max(b.rows ? b.rows * RH - 24 : 58, th + 22);
+      b.ln = b.lines.slice(); if (b.def) b.ln[0] = b.ln[0].replace(/^被告\s*/, '');
+      b.nar = !b.isParent && b.w < 170; const inner = b.w - (b.isParent ? 20 : b.nar ? 14 : 62); b.tl = [];
+      b.ln.forEach((l, i) => { const fs = i === 0 ? 15.5 : 12.5; wrap(l, fs, inner).forEach(t => b.tl.push([t, fs, i === 0])) });
+      const th = b.tl.reduce((s, [, fs]) => s + fs * 1.42, 0);
+      b.h = Math.max(b.rows ? b.rows * RH - 24 : 58, th + (b.def ? 36 : 22) + (b.nar ? 34 : 0));
       b.th = th;
     }
     for (const p of order.filter(b => b.isParent)) {
-      const kids = order.filter(b => b.parent === p.id); const need = p.y0 + 16 + p.th + 10;
+      const kids = order.filter(b => b.parent === p.id); const need = p.y0 + p.th + 26;
       const top = Math.min(...kids.map(k => k.y0));
       if (top < need) { const dy = need - top; kids.forEach(k => k.y0 += dy); }
       const bot = Math.max(...kids.map(k => k.y0 + k.h)) + 14; if (p.y0 + p.h < bot) p.h = bot - p.y0;
+    }
+    // 同一外框內的子框若重疊，往下推；外框長高後，同欄下方的框一起往下推
+    for (const p of order.filter(b => b.isParent)) {
+      const kids = order.filter(b => b.parent === p.id).sort((a, b) => a.y0 - b.y0);
+      kids.forEach((k, i) => { for (const o of kids.slice(0, i)) if (k.x0 < o.x0 + o.w - 2 && o.x0 < k.x0 + k.w - 2 && k.y0 < o.y0 + o.h + 12) k.y0 = o.y0 + o.h + 12 });
+      const bot = Math.max(...kids.map(k => k.y0 + k.h)) + 14; if (p.y0 + p.h < bot) p.h = bot - p.y0;
+    }
+    for (let ln = 0; ln < ch.lanes.length; ln++) {
+      const tops = order.filter(b => b.lane === ln && !b.parent).sort((a, b) => a.y0 - b.y0);
+      tops.forEach((b, i) => { for (const o of tops.slice(0, i)) if (b.x0 < o.x0 + o.w - 2 && o.x0 < b.x0 + b.w - 2 && b.y0 < o.y0 + o.h + 16) { const dy = o.y0 + o.h + 16 - b.y0; b.y0 += dy; order.filter(k => k.parent === b.id).forEach(k => k.y0 += dy) } });
     }
     for (const b of order) { b.x1 = b.x0 + b.w; b.y1 = b.y0 + b.h; b.cx = (b.x0 + b.x1) / 2; b.cy = (b.y0 + b.y1) / 2 }
     const W = PAD * 2 + ch.lanes.length * LW + (ch.lanes.length - 1) * GAP;
@@ -194,27 +226,43 @@
   function chartSVG(ch, opt = {}) {
     const { B, order, W, H } = layout(ch);
     const X = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family='${FONT}'>`;
-    const HL = opt.hl, RED = '#c62828';
+    let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family='${SANS}'>`;
+    const HL = opt.hl, RED = '#c62828', d_US = !!opt.us;
     const act = new Set(); if (HL) ch.links.filter(l => l.n === HL).forEach(l => { act.add(l.from); act.add(l.to); [l.from, l.to].forEach(i => { const p = B[i] && B[i].parent; if (p) act.add('P:' + p) }) });
-    s += `<defs><marker id="ah" viewBox="0 0 10 10" refX="9.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#000"/></marker><marker id="ahr" viewBox="0 0 10 10" refX="9.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="15" markerHeight="15" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${RED}"/></marker></defs>`;
-    s += `<rect width="${W}" height="${H}" fill="#fff"/>`;
+    const cols = [...new Set(ch.links.map(l => linkColor(l, ch)))];
+    s += `<defs>${cols.map((c, i) => `<marker id="am${i}" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${c}"/></marker>`).join('')}<marker id="ahr" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="15" markerHeight="15" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${RED}"/></marker><filter id="sh" x="-5%" y="-5%" width="110%" height="120%"><feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="#000" flood-opacity=".10"/></filter></defs>`;
+    const mkOf = c => 'am' + cols.indexOf(c);
+    s += `<rect width="${W}" height="${H}" fill="#f6f7f9"/>`;
     ch.lanes.forEach((t, i) => {
-      const x0 = PAD + i * (LW + GAP), cx = x0 + LW / 2;
-      s += `<text x="${cx}" y="34" text-anchor="middle" font-size="21" font-weight="700" fill="#000" letter-spacing="2">${X(t)}</text>`;
-      s += `<line x1="${x0}" y1="48" x2="${x0 + LW}" y2="48" stroke="#000" stroke-width="2"/>`;
-      if (i) s += `<line x1="${x0 - GAP / 2}" y1="56" x2="${x0 - GAP / 2}" y2="${H - 50}" stroke="#000" stroke-width="1.6" stroke-dasharray="6 6"/>`;
+      const x0 = PAD + i * (LW + GAP), cx = x0 + LW / 2, c = LANEC[i % LANEC.length];
+      s += `<rect x="${x0 - 14}" y="14" width="${LW + 28}" height="${H - 64}" rx="18" fill="${c}" fill-opacity=".045"/>`;
+      s += `<rect x="${x0 - 14}" y="14" width="${LW + 28}" height="40" rx="14" fill="${c}"/>`;
+      s += `<text x="${cx}" y="40" text-anchor="middle" font-size="17" font-weight="800" fill="#fff" letter-spacing="1">${X(t)}</text>`;
     });
     const drawBox = b => {
       let r = '';
       const on = !HL || act.has(b.id), half = HL && b.isParent && act.has('P:' + b.id);
       r += `<g data-box="${X(b.id)}" style="cursor:pointer" ${on || half ? '' : 'opacity=".22"'}>`;
-      if (b.def) r += `<rect x="${b.x0}" y="${b.y0}" width="${b.w}" height="${b.h}" fill="#e3e3e3" stroke="#000" stroke-width="2"/><rect x="${b.x0 + 4}" y="${b.y0 + 4}" width="${b.w - 8}" height="${b.h - 8}" fill="none" stroke="#000" stroke-width="1.1"/>`;
-      else if (b.isParent) r += `<rect x="${b.x0}" y="${b.y0}" width="${b.w}" height="${b.h}" fill="#fff" stroke="#000" stroke-width="2"/><rect x="${b.x0 + 5}" y="${b.y0 + 5}" width="${b.w - 10}" height="${b.h - 10}" fill="none" stroke="#000" stroke-width="1.1"/>`;
-      else r += `<rect x="${b.x0}" y="${b.y0}" width="${b.w}" height="${b.h}" fill="#fff" stroke="#000" stroke-width="2"/>`;
-      if (HL && act.has(b.id)) r += `<rect x="${b.x0 - 4}" y="${b.y0 - 4}" width="${b.w + 8}" height="${b.h + 8}" fill="none" stroke="${RED}" stroke-width="4"/>`;
-      let y = b.isParent ? b.y0 + 30 : b.cy - b.th / 2 + 16;
-      for (const [t, fs, first] of b.tl) { r += `<text x="${b.cx}" y="${y}" text-anchor="middle" font-size="${fs}" ${first ? 'font-weight="700"' : ''} fill="#000">${X(t)}</text>`; y += fs * 1.45 }
+      const c = nodeColor(b);
+      if (b.isParent) {
+        const hh = b.th + 18;
+        r += `<rect x="${b.x0}" y="${b.y0}" width="${b.w}" height="${b.h}" rx="14" fill="${c}" fill-opacity=".06" stroke="${c}" stroke-width="1.6"/>`;
+        r += `<path d="M${b.x0} ${b.y0 + 14}a14 14 0 0 1 14-14h${b.w - 28}a14 14 0 0 1 14 14v${hh - 14}h-${b.w}z" fill="${c}"/>`;
+        r += `<path d="${nodeIcon(b)}" transform="translate(${b.x0 + 18},${b.y0 + hh / 2}) scale(.8)" fill="none" stroke="#fff" stroke-width="1.7"/>`;
+        let y = b.y0 + 9 + 15.5 * 1.05;
+        for (const [t, fs, first] of b.tl) { r += `<text x="${b.cx + 8}" y="${y}" text-anchor="middle" font-size="${fs}" font-weight="${first ? 800 : 500}" fill="#fff" ${first ? '' : 'fill-opacity=".9"'}>${X(t)}</text>`; y += fs * 1.42 }
+      } else {
+        r += `<rect x="${b.x0}" y="${b.y0}" width="${b.w}" height="${b.h}" rx="12" fill="#fff" stroke="${b.def ? c : '#d5d8de'}" stroke-width="${b.def ? 2 : 1.2}" filter="url(#sh)"/>`;
+        const ix = b.nar ? b.cx : b.x0 + 30, iy = b.nar ? b.y0 + 24 : b.cy;
+        if (b.kind === 'person' || !b.kind) r += `<circle cx="${ix}" cy="${iy}" r="19" fill="${c}"/>`;
+        else r += `<rect x="${ix - 18}" y="${iy - 18}" width="36" height="36" rx="9" fill="${c}"/>`;
+        r += `<path d="${nodeIcon(b)}" transform="translate(${ix},${iy}) scale(1.05)" fill="${b.kind === 'person' || !b.kind ? '#fff' : 'none'}" stroke="#fff" stroke-width="${b.kind === 'person' || !b.kind ? 0 : 1.6}"/>`;
+        const tx = b.nar ? b.cx : b.x0 + 58 + (b.w - 66) / 2;
+        let y = b.cy - b.th / 2 + 13 + (b.def ? 11 : 0) + (b.nar ? 17 : 0);
+        if (b.def) r += `<rect x="${tx - 19}" y="${y - 34}" width="38" height="17" rx="8.5" fill="${c}"/><text x="${tx}" y="${y - 21.5}" text-anchor="middle" font-size="11" font-weight="800" fill="#fff">被告</text>`;
+        for (const [t, fs, first] of b.tl) { r += `<text x="${tx}" y="${y}" text-anchor="middle" font-size="${fs}" font-weight="${first ? 800 : 400}" fill="${first ? '#111' : '#6b7280'}">${X(t)}</text>`; y += fs * 1.42 }
+      }
+      if (HL && act.has(b.id)) r += `<rect x="${b.x0 - 5}" y="${b.y0 - 5}" width="${b.w + 10}" height="${b.h + 10}" rx="16" fill="none" stroke="${RED}" stroke-width="4"/>`;
       return r + '</g>';
     };
     // 先畫外框（parent），再畫線，最後畫其他框（線不會被外框蓋住、但會被一般框擋住端點）
@@ -225,8 +273,9 @@
       const a = B[l.from], b = B[l.to]; if (!a || !b) return;
       const grp = pairs[[l.from, l.to].sort().join('|')], k = grp.indexOf(l);
       const P = route(a, b, k, grp.length, l);
-      const la = HL && l.n === HL, ld = HL && !la, mk = la ? 'ahr' : 'ah';
-      s += `<path d="M${P.map(p => p.join(',')).join('L')}" fill="none" stroke="${la ? RED : '#000'}" stroke-width="${la ? 4 : 2}" ${ld ? 'opacity=".15"' : ''} ${l.dash ? 'stroke-dasharray="8 6"' : ''} marker-end="url(#${mk})" ${l.both ? `marker-start="url(#${mk})"` : ''}/>`;
+      const la = HL && l.n === HL, ld = HL && !la, lc = linkColor(l, ch), mk = la ? 'ahr' : mkOf(lc);
+      s += `<path d="M${P.map(p => p.join(',')).join('L')}" fill="none" stroke="${la ? RED : lc}" stroke-width="${la ? 4 : 2.4}" stroke-linejoin="round" ${ld ? 'opacity=".15"' : ''} ${l.dash ? 'stroke-dasharray="8 6"' : ''} marker-end="url(#${mk})" ${l.both ? `marker-start="url(#${mk})"` : ''}/>`;
+      l.__c = lc;
       const t = (l.n ? CIRC(l.n) : '') + (l.t || ''); if (!t) return;
       // 標籤放在：指定段 > 最長的水平段 > 最長段
       const segs = P.slice(1).map((q, i) => [P[i], q, Math.hypot(q[0] - P[i][0], q[1] - P[i][1]), Math.abs(q[1] - P[i][1]) < 1]);
@@ -262,12 +311,19 @@
       let best = cands[0], bs = 1e9; for (const c of cands) { const v = hitN(c[0], c[1]); if (v < bs) { bs = v; best = c; if (!v) break } }
       const [lx, ly] = best; placed.push([lx, ly, lx + lw, ly + lh]);
       const la2 = HL && l.n === HL;
-      labels += `<g data-n="${l.n || ''}" data-li="${idx}" style="cursor:pointer" ${HL && !la2 ? 'opacity=".15"' : ''}><rect x="${lx}" y="${ly}" width="${lw}" height="${lh}" fill="#fff" opacity=".93"/>` +
-        lines.map((x, i) => `<text x="${lx + lw / 2}" y="${ly + 16 + i * 18}" text-anchor="middle" font-size="13.5" fill="${la2 ? RED : '#000'}" ${l.n ? 'font-weight="700"' : ''}>${X(x)}</text>`).join('') + '</g>';
+      const lcol = la2 ? RED : l.__c;
+      labels += `<g data-n="${l.n || ''}" data-li="${idx}" style="cursor:pointer" ${HL && !la2 ? 'opacity=".15"' : ''}><rect x="${lx}" y="${ly}" width="${lw}" height="${lh}" rx="${Math.min(10, lh / 2)}" fill="#fff" stroke="${lcol}" stroke-width="1.3" ${l.dash ? 'stroke-dasharray="4 3"' : ''}/>` +
+        lines.map((x, i) => `<text x="${lx + lw / 2}" y="${ly + 16 + i * 18}" text-anchor="middle" font-size="13.5" fill="${lcol}" font-weight="700">${X(x)}</text>`).join('') + '</g>';
     });
     order.filter(b => !b.isParent).forEach(b => s += drawBox(b));
     s += labels;
-    if (ch.legend) wrap(ch.legend, 14, W - PAD * 2).forEach((t, i) => s += `<text x="${PAD}" y="${H - 34 + i * 19}" font-size="14" fill="#000">${X(t)}</text>`);
+    { // 圖例（和金流圖同一套顏色）
+      const used = [['#d32f2f', '賄賂'], ['#2e7d32', '金流'], ['#ef6c00', '圖利'], ['#1565c0', '指揮／交辦'], ['#6a1b9a', '控制／任職'], ['#ad1457', '洩漏／取得秘密'], ['#00838f', '採購／轉運'], ['#b71c1c', '詐騙／被害'], ['#455a64', '其他']].filter(([c]) => cols.includes(c));
+      let x = PAD, y = H - 30;
+      s += `<circle cx="${x + 7}" cy="${y - 4}" r="7" fill="${NODEC.def}"/><text x="${x + 19}" y="${y + 1}" font-size="13.5" fill="#374151">被告</text>`; x += 66;
+      for (const [c, t] of used) { s += `<line x1="${x}" y1="${y - 4}" x2="${x + 26}" y2="${y - 4}" stroke="${c}" stroke-width="3"/><text x="${x + 32}" y="${y + 1}" font-size="13.5" fill="#374151">${t}</text>`; x += 44 + tw(t, 13.5) }
+      s += `<line x1="${x}" y1="${y - 4}" x2="${x + 26}" y2="${y - 4}" stroke="#455a64" stroke-width="2.4" stroke-dasharray="6 4"/><text x="${x + 32}" y="${y + 1}" font-size="13.5" fill="#374151">未經法院認定</text>`;
+    }
     return { svg: s + '</svg>', W, H, B };
   }
   /* ---------- 存成圖片 ---------- */
@@ -370,13 +426,14 @@
   /* ---------- 關係圖分頁 ---------- */
   const prevGraph = TAB.graph, prevGraphA = TABA.graph;
   const short2 = s => (s || '').replace(/^被告\s*/, '');
+  const avatar = (b, sm) => { const c = nodeColor(b), per = b.kind === 'person' || !b.kind; return sm ? `<span style="background:${c}"><svg viewBox="-12 -12 24 24"><path d="${nodeIcon(b)}" fill="${per ? '#fff' : 'none'}" stroke="#fff" stroke-width="${per ? 0 : 1.8}"/></svg></span>` : `<span class="av${per ? '' : ' sq'}" style="background:${c}"><svg viewBox="-12 -12 24 24"><path d="${nodeIcon(b)}" fill="${per ? '#fff' : 'none'}" stroke="#fff" stroke-width="${per ? 0 : 1.8}"/></svg></span>` };
   function stepCards(d, ch) {
     const B = Object.fromEntries(ch.boxes.map(b => [b.id, b]));
     const steps = [...new Set(ch.links.filter(l => l.n).map(l => l.n))].sort((a, b) => a - b);
-    const bx = b => `<div class="bx${b.def ? ' def' : ''}" data-cb="${esc(b.id)}"><i>${esc((ch.lanes[b.lane] || '').replace(/（.*$/, ''))}</i>${esc(b.lines[0])}${b.lines[1] ? `<small>${esc(b.lines[1])}</small>` : ''}</div>`;
+    const bx = b => `<div class="bx${b.def ? ' def' : ''}" data-cb="${esc(b.id)}"><i style="color:${LANEC[b.lane % LANEC.length]}">${esc((ch.lanes[b.lane] || '').replace(/（.*$/, ''))}</i>${avatar(b)}${b.def ? '<em>被告</em><br>' : ''}${esc(b.lines[0].replace(/^被告\s*/, ''))}${b.lines[1] ? `<small>${esc(b.lines[1])}</small>` : ''}</div>`;
     return steps.map(n => { const x = (ch.notes || []).find(z => z.n === n) || {}; const ls = ch.links.filter(l => l.n === n);
-      return `<div class="stc"><div class="hd"><b>${CIRC(n)}</b><small>${esc(x.date || '')}</small></div>
-        ${ls.map(l => `<div class="pr">${bx(B[l.from])}<div class="ar${l.dash ? ' dash' : ''}${l.both ? ' both' : ''}"><span>${esc(l.t || '')}</span></div>${bx(B[l.to])}</div>`).join('')}
+      return `<div class="stc"><div class="hd"><b>${n}</b><small>${esc(x.date || '')}</small></div>
+        ${ls.map(l => `<div class="pr">${bx(B[l.from])}<div class="ar${l.dash ? ' dash' : ''}${l.both ? ' both' : ''}" style="--lc:${linkColor(l, ch)}"><span>${esc(l.t || '')}</span></div>${bx(B[l.to])}</div>`).join('')}
         <p>${esc(x.text || '')}</p><div class="acts"><button class="lnk" data-sqn="${n}">原文 ›</button><button class="lnk" data-inmap="${n}">在全案圖中看這一步 ›</button></div></div>` }).join('');
   }
   TAB.graph = async (d, id) => {
@@ -387,12 +444,12 @@
     const foot = `<div class="src">${d.type === 'us' ? '全部內容為起訴書指控，被告在經證明有罪前推定無罪。' : '依判決認定事實繪製；虛線為檢方主張而法院未認定或另有說明之關係。'}每則說明都已逐字比對原文。</div>`;
     if (mode === 'steps') {
       const B = ch.boxes; const inStep = new Set(ch.links.filter(l => l.n).flatMap(l => [l.from, l.to]));
-      return head + `<div class="sub" style="padding-top:0">照循序圖的讀法：<b>一次只看一步</b>，誰（左）對誰（右）做了什麼（紅色箭頭）、什麼時候。灰底雙框是被告，框上的藍字是他屬於哪一方。看完全部步驟，再看「全案關係圖」。</div>
-        <div class="cast">${ch.lanes.map((t, i) => { const bs = B.filter(b => b.lane === i && inStep.has(b.id)); return bs.length ? `<h4>${esc(t)}</h4><div class="cs">${bs.map(b => `<button class="${b.def ? 'def' : ''}" data-cb="${esc(b.id)}">${esc(short2(b.lines[0]))}</button>`).join('')}</div>` : '' }).join('')}</div>
+      return head + `<div class="sub" style="padding-top:0">照循序圖的讀法：<b>一次只看一步</b>，誰（左）對誰（右）做了什麼（箭頭，顏色同金流圖：紅＝賄賂、綠＝金流、橘＝圖利、藍＝指揮）、什麼時候。紅框是被告，框上的彩色小字是他屬於哪一方。看完全部步驟，再看「全案關係圖」。</div>
+        <div class="cast">${ch.lanes.map((t, i) => { const bs = B.filter(b => b.lane === i && inStep.has(b.id)); return bs.length ? `<h4 style="background:${LANEC[i % LANEC.length]}">${esc(t)}</h4><div class="cs">${bs.map(b => `<button class="${b.def ? 'def' : ''}" data-cb="${esc(b.id)}">${avatar(b, 1)}${esc(short2(b.lines[0].replace(/^被告\s*/, '')))}</button>`).join('')}</div>` : '' }).join('')}</div>
         <div class="stbar"><button class="pri" data-play>▶ 在全案圖上一步一步播放</button></div>
         ${stepCards(d, ch)}${foot}`;
     }
-    return head + `<div class="sub" style="padding-top:0">一欄一個陣營，灰底雙框是被告，<b>圈碼 ①②③ 依時間先後</b>。<b>點圖即全螢幕</b>（直拿手機自動轉橫向），下方 ‹ › 可一步一步看，每一步會放大並以紅色標出。</div>
+    return head + `<div class="sub" style="padding-top:0">一欄一個陣營，紅框是被告，線的顏色同金流圖，<b>圈碼 ①②③ 依時間先後</b>。<b>點圖即全螢幕</b>（直拿手機自動轉橫向），下方 ‹ › 可一步一步看，每一步會放大並以紅色標出。</div>
       <div class="stbar"><button class="pri" data-full>⤢ 全螢幕・逐步看</button><button data-zm="-1">－</button><button data-zm="1">＋</button><button data-png>存成圖片</button></div>
       <div class="stw" id="stw"></div>
       <div class="stleg">${esc(ch.legend || '')}</div>

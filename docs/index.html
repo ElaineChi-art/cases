@@ -269,9 +269,9 @@ A.read=async({id,jid,pos})=>{const tx=(await getText(id))[jid]||'';const NX=[...
   $('#q').oninput=()=>{cur=0;pos=null;run()};$('#qx').onclick=()=>{if(tot){cur=(cur+1)%tot;run()}};$('#qp').onclick=()=>{if(tot){cur=(cur-1+tot)%tot;run()}};
   $$('[data-at]').forEach(b=>b.onclick=()=>{pos=null;$('#q').value='';paint();const at=+b.dataset.at;const r=document.createRange();let acc=0,node=null,off=0;const w=document.createTreeWalker(rd,NodeFilter.SHOW_TEXT);while(w.nextNode()){const t=w.currentNode;if(acc+t.length>=at){node=t;off=at-acc;break}acc+=t.length}if(node){r.setStart(node,off);const rect=r.getBoundingClientRect();window.scrollTo({top:window.scrollY+rect.top-120})}})};
 render();
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');
+if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update());let rl=0;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!rl&&!sessionStorage.getItem('swrl')){rl=1;sessionStorage.setItem('swrl',1);location.reload()}})}
 </script>
-<script src="views.js"></script>
-<script src="story.js"></script>
+<script src="views.js?v=2"></script>
+<script src="story.js?v=2"></script>
 </body>
 </html>

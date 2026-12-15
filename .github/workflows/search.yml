@@ -1,0 +1,19 @@
+name: search
+# App 裡「追蹤台灣案件」的即時搜尋：由 GAS 透過雲端鬧鐘叫醒，讀佇列、查司法院裁判書系統、把結果交回 GAS
+concurrency: {group: search, cancel-in-progress: false}
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with: {sparse-checkout: build}
+      - name: 查詢
+        env:
+          GAS_URL: ${{ secrets.GAS_URL }}
+          GAS_TOKEN: ${{ secrets.GAS_TOKEN }}
+        run: python3 build/tw_search.py

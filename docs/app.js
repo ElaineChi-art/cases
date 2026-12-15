@@ -342,7 +342,7 @@ TABA.sum = id => {
     const poll = () => gas('list').then(j => {
       const pg = (j.prog || {})[id] || {}, ago = pg.at ? Math.max(0, Math.round((Date.now() - pg.at) / 60000)) : 0;
       let b;
-      if (pg.st === 'cur') b = `<div style="font-weight:700">${esc(pg.msg)}</div><div class="prog"><i></i></div><div class="small muted" style="margin-top:6px">已進行 ${ago} 分鐘。由你的 Mac 逐字閱讀全部裁判，整理成和輝達案、京華城案一樣的速覽、人物卡、各審 IRAC、關係板與時間軸；完成後這頁自動換成完整版。</div>`;
+      if (pg.st === 'cur') b = `<div style="font-weight:700">${esc(pg.msg)}</div><div class="prog"><i></i></div><div class="small muted" style="margin-top:6px">已進行 ${ago} 分鐘。由你的 Mac 逐字閱讀全部裁判，整理成和輝達案、京華城案一樣的速覽、人物卡、各審 IRAC、關係板與時間軸；完成後這裡會出現「載入完整版」。</div>`;
       else if (pg.st === 'cdone') { clearInterval(t); b = `<div style="font-weight:700">深度整理完成</div><button class="btn pri" id="curre" style="margin-top:8px;width:100%">載入完整版</button>`; }
       else if (pg.st === 'cerr') b = `<div style="font-weight:700;color:var(--red)">${esc(pg.msg)}</div>`;
       else b = `<div style="font-weight:700">排隊等待深度整理</div><div class="small muted" style="margin-top:4px">你的 Mac 每 10 分鐘檢查一次新案件（開機連網時自動進行，睡眠醒來會補做）。下面先顯示自動摘錄。</div>`;

@@ -196,8 +196,8 @@ def autofill(out, case):
     lj = max(judg, key=lambda z: (z['lv'], z['d8'])) if judg else None
     out['auto'] = {'asof': asof, 'newer': newer[:30], 'latest': row(latest) if latest else None, 'judg': row(lj) if lj else None}
     news = []
-    nf = os.path.join(ROOT, 'raw', case, '_news.json')
-    if os.path.exists(nf): news += json.load(open(nf, encoding='utf-8'))
+    for nf in (os.path.join(ROOT, 'data_src', case + '_news.json'), os.path.join(ROOT, 'raw', case, '_news.json')):
+        if os.path.exists(nf): news += json.load(open(nf, encoding='utf-8')); break
     for z in docs:
         if z.get('kind') == '新聞稿': news.append({'src': '美國司法部', 'title': z['no'], 'date': z['date'], 'url': z['url']})
     seen = set(); uniq = []

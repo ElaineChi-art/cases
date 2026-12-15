@@ -85,12 +85,12 @@
     // App 內新增、尚無人工整理的案件：用主裁判抬頭的當事人（原文欄位）排出「當事人板」
     const main = d.docs.find(x => x.jid === d.main) || d.docs.find(x => x.kind === '判決') || d.docs[0] || { parties: [] };
     const ps = (main.parties || []);
-    const defs = ps.filter(p => /被告/.test(p.role)).slice(0, 24), pro = ps.find(p => /公訴人|檢察官|自訴人/.test(p.role)), others = ps.filter(p => !/被告|公訴人|檢察官|自訴人/.test(p.role)).slice(0, 8);
+    const defs = ps.filter(p => /被告/.test(p.role)).slice(0, 24), pro = ps.find(p => /公訴人|檢察官|自訴人/.test(p.role) || /檢察署|檢察官/.test(p.name)), others = ps.filter(p => p !== pro && !/被告|公訴人|檢察官|自訴人/.test(p.role)).slice(0, 8);
     const nodes = [], links = [];
     nodes.push({ id: 'P', lane: 0, row: 0, kind: 'gov', name: pro ? pro.name : '檢察官', sub: pro ? pro.role : '', lines: [] });
     nodes.push({ id: 'J', lane: 0, row: 0, x: 1, kind: 'gov', name: main.court || '法院', sub: `${main.no || ''} ${main.kind || ''}`, lines: [] });
     defs.forEach((p, i) => { nodes.push({ id: 'D' + i, lane: 1, row: i, kind: /公司|股份|有限/.test(p.name) ? 'org' : 'person', def: true, name: p.name, sub: p.lawyers ? '辯護人：' + p.lawyers.join('、') : p.role, lines: [] });
-      links.push({ i: links.length, from: 'P', to: 'D' + i, n: 0, t: /自訴/.test(pro && pro.role || '') ? '自訴' : '起訴', sl: 'proc' }); links.push({ i: links.length, from: 'J', to: 'D' + i, n: 0, t: main.kind || '裁判', sl: 'proc' }) });
+      links.push({ i: links.length, from: 'P', to: 'D' + i, n: 0, t: /自訴/.test(pro && pro.role || '') ? '自訴' : /聲請/.test(pro && pro.role || '') ? '聲請' : '起訴', sl: 'proc' }); links.push({ i: links.length, from: 'J', to: 'D' + i, n: 0, t: main.kind || '裁判', sl: 'proc' }) });
     others.forEach((p, i) => nodes.push({ id: 'O' + i, lane: 2, row: i, kind: 'person', name: p.name, sub: p.role + (p.rep ? '・代表人 ' + p.rep : ''), lines: [] }));
     return { lanes: ['檢察官與法院', '被告', '其他當事人'], nodes, links, notes: {}, title: '當事人板', curated: false };
   }

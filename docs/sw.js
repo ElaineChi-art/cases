@@ -1,4 +1,4 @@
-const C='cases-v16';
+const C='cases-v17';
 self.addEventListener('install',e=>self.skipWaiting());
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 // 網路優先且每次向伺服器確認有無新版（cache:'no-cache'），離線才用快取；確保改版後手機一打開就是新的

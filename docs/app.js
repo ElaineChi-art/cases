@@ -93,6 +93,7 @@ function avatar(d, name, size = 34) {
 const photoCredit = ph => ph ? `<div class="credit">照片：${esc(ph.credit)}${ph.url ? `・<a href="${esc(ph.url)}" target="_blank" rel="noopener">出處</a>` : ''}${ph.lic ? `<br>授權依據：${esc(ph.lic)}` : ''}</div>` : '';
 
 /* ── 審級狀態 ── */
+const isCrim = d => /^...M/.test(d.main || '');   // 字別代碼第 4 碼：M 刑事、V 民事、A 行政
 function status(d) {
   const docs = d.docs || [], lv = n => docs.filter(x => x.lv === n), J = n => lv(n).some(x => x.kind === '判決' || x.kind === '陪審團裁決');
   if (isUS(d)) {
@@ -105,8 +106,9 @@ function status(d) {
   else if (J(2)) { label = '二審已判決'; at = 2 } else if (lv(2).length) { label = '二審審理中'; at = 2 }
   else if (J(1)) { label = '一審已判決'; at = 1 } else { label = '一審審理中'; at = 1 }
   const st = n => n < at ? 'd' : n === at ? (J(n) ? 'd' : 'c') : '';
-  const rail = [['偵查', 'd'], ['起訴', 'd'], ['一審', st(1)], ['二審', st(2)], ['三審', st(3)]];
-  if (J(at) && at < 3) rail[at + 2] = [rail[at + 2][0], ''];
+  const civ = !isCrim(d), off = civ ? 1 : 2;
+  const rail = (civ ? [['起訴', 'd']] : [['偵查', 'd'], ['起訴', 'd']]).concat([['一審', st(1)], ['二審', st(2)], ['三審', st(3)]]);
+  if (J(at) && at < 3) rail[at + off] = [rail[at + off][0], ''];
   return { label, c: /已判決/.test(label) ? '--acc' : '--s-main', rail };
 }
 const railHTML = s => `<div class="rail" style="--st:var(${s.c})">${s.rail.map(([t, k], i) => `${i ? `<i class="${k ? 'd' : ''}"></i>` : ''}<span class="${k}"><b>${t}</b></span>`).join('')}</div>`;
@@ -298,10 +300,20 @@ TAB.sum = async (d, id, c) => {
       ${(Q.keys || []).length ? `<div class="keys">${Q.keys.map(k => { REG.push(k); return `<button data-rf="${REG.length - 1}"><span class="v">${esc(k.v)}</span><span class="k">${esc(k.k)}</span></button>` }).join('')}</div>` : ''}</div>`;
     if ((Q.people || []).length) h += `<div class="panel" id="ppl"><div class="ph">${us ? '被告與關係人' : '被告與各審結果'}<span class="r">點列看原文</span></div><div class="pl">${Q.people.map((p, i) => { REG.push(p); return `<button class="pr${i >= 6 ? ' more' : ''}" data-rf="${REG.length - 1}">${avatar(d, p.name, 40)}<span class="pt"><b>${esc(short(p.name, 14))}</b><small>${esc(p.role || '')}</small><span class="rs">${esc(p.result || '')}</span></span></button>` }).join('')}</div>${S.aka_src ? `<div class="credit">${esc(S.aka_src)}</div>` : ''}${Q.people.length > 6 ? `<button class="lnk" id="pplm" style="margin-top:8px">顯示全部 ${Q.people.length} 位 ▾</button>` : ''}</div>`;
   } else {
-    // 尚無人工摘要（App 內新增的案件）：只列判決抬頭的當事人（原文欄位）
-    const ps = (main.parties || []).filter(p => !/辯護/.test(p.role));
-    if (ps.length) h += `<div class="panel"><div class="ph">當事人（${esc(main.court || '')} ${esc(main.kind || '')}抬頭）</div><table class="ppl">${ps.slice(0, 30).map(p => `<tr><td class="n">${esc(p.name)}<small>${esc(p.role)}</small></td><td class="muted">${p.lawyers ? '辯護人：' + esc(p.lawyers.join('、')) : ''}</td></tr>`).join('')}</table></div>`;
-    if (main.main) h += `<div class="panel"><div class="ph">${esc(main.kind || '裁判')}主文<span class="r mono" style="color:var(--ink3)">${esc(main.date)}</span></div><div class="ex" style="margin-top:0;white-space:pre-wrap">${esc(main.main.slice(0, 900))}${main.main.length > 900 ? '…' : ''}</div><button class="lnk" data-doc="${esc(main.jid)}" style="margin-top:8px">讀全文 ›</button></div>`;
+    // 尚無人工摘要（App 內新增的案件）：自動摘錄＝欄位組成的一句話＋逐字原文節錄（每段都能按「原文」對照）
+    const A = d.autosum, ps = main.parties || [];
+    const pq = s => esc(String(s || '').replace(/[\s　\xa0]+/g, ' '));
+    const qi = it => { REG.push(it); return `<span class="aq">${it.pre ? '…' : ''}${pq(it.q)}${it.cut ? '…' : ''}<button class="ref" data-rf="${REG.length - 1}">原文</button></span>` };
+    if (A) h += `<div class="panel"><div class="ph">案情速覽<span class="r" style="color:var(--ink3);font-weight:600">自動</span></div><div class="autotag">${esc(A.label)}</div><div class="lead">${esc(A.one)}</div><div class="credit" style="margin-top:4px">這句由裁判的當事人、案由、法院、日期與主文首句欄位組成。</div>
+      ${(A.keys || []).length ? `<div class="keys">${A.keys.map(k => { REG.push(k); return `<button data-rf="${REG.length - 1}"><span class="v">${esc(k.v)}</span><span class="k">${esc(k.k)}</span></button>` }).join('')}</div>` : ''}</div>`;
+    if (ps.length) h += `<div class="panel" id="ppl"><div class="ph">當事人<span class="r" style="color:var(--ink3);font-weight:600">${esc(main.court || '')} ${esc(main.kind || '')}抬頭</span></div><table class="ppl">${ps.slice(0, 30).map((p, i) => `<tr${i >= 8 ? ' class="more"' : ''}><td class="n">${esc(p.name)}<small>${esc(p.role)}</small></td><td class="muted">${p.rep ? '代表人／法定代理人：' + esc(p.rep) + (p.lawyers ? '<br>' : '') : ''}${p.lawyers ? esc(p.lr || (/被告/.test(p.role) && A && A.crim ? '辯護人' : '代理人')) + '：' + esc(p.lawyers.join('、')) : ''}</td></tr>`).join('')}</table>${ps.length > 8 ? `<button class="lnk" id="pplm" style="margin-top:8px">顯示全部 ${ps.length} 位 ▾</button>` : ''}</div>`;
+    if (A && (A.instances || []).length) {
+      const I2 = A.instances.slice().reverse();
+      h += `<div class="panel"><div class="ph">各審重點<span class="r" style="color:var(--ink3);font-weight:600">原文節錄</span></div>${I2.map((x, i) => `<details class="ains ${LVC(x.lv)}"${i ? '' : ' open'}><summary><span class="lv ${LVC(x.lv)}">${esc(x.lv)}</span><span class="t">${esc(x.court)} ${esc(x.kind)}</span><span class="d mono">${esc(x.date)}</span></summary>
+        <div class="no">${esc(x.no)} <button class="ref" data-doc="${esc(x.jid)}">全文</button></div>
+        ${(x.parts || []).map(pt => `<div class="ap${pt.k === '主文' ? ' m' : ''}"><b>${esc(pt.k)}</b>${pt.items.map(qi).join('')}</div>`).join('')}</details>`).join('')}
+        <div class="credit">${esc(A.label)}：程式依段落標題（如「原告主張」「被告則以」「本院之判斷」）與結論用語挑出句子，逐字照搬，長句只留頭尾；可能漏掉重點，請以全文為準。</div></div>`;
+    } else if (main.main) h += `<div class="panel"><div class="ph">${esc(main.kind || '裁判')}主文<span class="r mono" style="color:var(--ink3)">${esc(main.date)}</span></div><div class="ex" style="margin-top:0;white-space:pre-wrap">${esc(main.main.slice(0, 900))}${main.main.length > 900 ? '…' : ''}</div><button class="lnk" data-doc="${esc(main.jid)}" style="margin-top:8px">讀全文 ›</button></div>`;
   }
   const nw = (au.newer || []).slice(0, 4);
   if (nw.length) h += `<div class="panel"><div class="ph">摘要之後的新進展<span class="r" data-tabgo="news">全部 ›</span></div><div class="feed">${nw.map(z => `<button class="it" data-doc="${esc(z.jid)}"><span class="d">${esc(z.date)}</span><span class="t">${esc(z.court)} ${esc(z.kind)}</span><span class="s">${esc(z.no)}${z.cause ? '・' + esc(z.cause) : ''}</span>${z.ex ? `<span class="ex2">${esc(z.ex)}</span>` : ''}</button>`).join('')}</div><div class="credit">自動摘錄裁判主文原文；尚未納入人工整理的案情摘要。</div></div>`;

@@ -14,21 +14,51 @@ def sec(t, a, bs):
     if i < 0: return ''
     j = min([x for x in (t.find(b, i + len(a)) for b in bs) if x > 0] or [len(t)])
     return t[i + len(a):j].strip()
-ROLE = r'(上\s*訴\s*人\s*即\s*被\s*告|抗\s*告\s*人\s*即\s*被\s*告|聲\s*請\s*人\s*即\s*被\s*告|再\s*抗\s*告\s*人|公\s*訴\s*人|上\s*訴\s*人|抗\s*告\s*人|聲\s*請\s*人|自\s*訴\s*人|被\s*告|選任辯護人|指定辯護人|辯\s*護\s*人|參\s*與\s*人\s*即\s*第三人|代\s*表\s*人)'
+# 當事人抬頭：字與字之間常夾全形／不換行空白（「被　上訴　人」「共　同　訴訟代理人」），名字也常和下一個身分黏在一起（「黃帝穎律師複代理人」）
+PARTY_ROLES = ['再審聲請人', '聲明異議人', '被付懲戒人', '附帶上訴人', '再審原告', '再審被告', '反訴原告', '反訴被告', '追加原告', '追加被告', '再抗告人', '被上訴人', '被抗告人',
+               '受判決人', '受處分人', '受裁定人', '移送機關', '上訴人', '抗告人', '聲請人', '相對人', '參加人', '自訴人', '公訴人', '債權人', '債務人', '異議人', '受刑人',
+               '移送人', '參與人', '第三人', '告訴人', '原告', '被告']
+AUX_ROLES = ['共同訴訟代理人', '共同訴訟代理', '訴訟代理人', '自訴代理人', '告訴代理人', '選任辯護人', '指定辯護人', '法定代理人', '共同代理人', '複代理人', '辯護人', '代理人', '代表人', '輔佐人', '共同']
+_sp = lambda w: r'[\s　\xa0]*'.join(map(re.escape, w))
+_PR = '|'.join(_sp(r) for r in PARTY_ROLES)
+ROLE_TOK = re.compile(r'((?:%s)(?:[\s　\xa0]*[即兼][\s　\xa0]*(?:%s))*|%s)' % (_PR, _PR, '|'.join(_sp(r) for r in AUX_ROLES)))
+NOT_NAME = re.compile(r'^(男|女|住|設|居|送達|身分證|國籍|上列|民國|即$|原審$|\d|[0０○]+$)|生$')
 def parties(head):
-    """抬頭 → [{role, name, lawyers:[]}]；辯護人掛在前一位被告底下"""
-    head = re.split(r'上列|上開|上揭', head)[0]
-    head = re.sub(r'（即\s*被\s*告）|\(即被告\)', '', head)
-    parts = re.split(ROLE, head); out = []
-    for i in range(1, len(parts) - 1, 2):
-        role = re.sub(r'\s+', '', parts[i]); names = [n.strip() for n in re.split(r'\s{2,}|\n', parts[i + 1]) if n.strip()]
-        for n in names:
-            if '辯護人' in role:
-                if out: out[-1].setdefault('lawyers', []).append(n)
-            elif role == '代表人':
-                if out: out[-1]['rep'] = n
-            else:
-                out.append({'role': role, 'name': n})
+    """抬頭 → [{role, name, lawyers:[], lr:'訴訟代理人'|'辯護人', rep}]；代理人／辯護人／法定代理人掛在前面的當事人底下（「共同」掛整組）"""
+    head = re.split(r'上[\s　\xa0]*列|上開當事人|上揭', head)[0]
+    head = re.sub(r'[（(]即[\s　\xa0]*被[\s　\xa0]*告[)）]', '', head)
+    head = re.sub(r'上[\s　\xa0]*([一二三四五六七八九十\d]+)[\s　\xa0]*人[\s　\xa0]*(?:共[\s　\xa0]*同)?', lambda m: ' ' if m.group(1) in ('一', '1') else ' 共同 ', head)
+    head = re.sub(r'^.*?(?:判[\s　\xa0]*決|裁[\s　\xa0]*定)[^\n]*?第[\s　\xa0]*\d+[\s　\xa0]*號', '', head, count=1, flags=re.S)  # 去掉「XX法院民事判決114年度訴字第1號」
+    parts = ROLE_TOK.split(head); out = []; block = []; tgt = []; seen = set(); grp = False
+    for i in range(1, len(parts), 2):
+        role = re.sub(r'[\s　\xa0]+', '', parts[i])
+        toks = [x for x in re.split(r'[\s　\xa0]+', parts[i + 1] if i + 1 < len(parts) else '') if x]
+        names = []; toks2 = []
+        for x in toks:   # 「莊　正律師」：單字和下一段接回去
+            if toks2 and len(toks2[-1]) == 1 and not NOT_NAME.search(toks2[-1]) and x != '律師': toks2[-1] += x
+            else: toks2.append(x)
+        for x in toks2:
+            if x == '律師' and names: names[-1] += '律師'; continue
+            if len(x) < 2: continue
+            x = re.split(r'[0０]{4,}|(?:男|女)?(?:民國|住|設|身分證)', x)[0] if not re.match(r'^(民國|住|設|身分證)', x) else ''
+            if x and not NOT_NAME.search(x) and len(x) <= 40: names.append(x)
+        if role in AUX_ROLES:
+            if role.startswith('共同'): tgt = block[:] or tgt; grp = True
+            if not tgt: continue
+            if '代表' in role or '法定' in role:
+                if names: tgt[-1]['rep'] = '、'.join(([tgt[-1]['rep']] if tgt[-1].get('rep') else []) + names)
+                continue
+            if role == '共同' and not names: continue
+            for p in (tgt if grp else tgt[-1:]):
+                L = p.setdefault('lawyers', [])
+                L += [n for n in names if n not in L]
+                if role != '共同': p.setdefault('lr', '辯護人' if '辯護' in role else role.replace('共同', '') if '代理' in role else role)
+        else:
+            block = []; grp = False
+            for n in names:
+                if (role, n) in seen: continue
+                seen.add((role, n)); p = {'role': role, 'name': n}; out.append(p); block.append(p)
+            tgt = block[-1:] if block else tgt
     return out
 LAWS = r'(刑事訴訟法|中華民國刑法|刑法|貪污治罪條例|洗錢防制法|商業會計法|政治獻金法|證券交易法|公司法|民法|都市計畫法)'
 def statutes(t):
@@ -78,6 +108,211 @@ def verify(g, docs, main):
     if bad: print('引句對不上、已剔除：', len(bad), bad[:5])
     return bad
 
+# ── 自動摘錄（沒有人工整理的案件）：全部是原文節錄＋欄位模板，不做推論、不用語言模型 ──
+WS = r'[\s　\xa0]'
+def _ilv(jid, lv):
+    p = jid.split(','); zi = p[2] if len(p) > 2 else ''
+    if lv == 3: return 3
+    if '抗' in zi: return 4
+    if p[0][3:4] == 'A': return 2 if '上' in zi else 1
+    return 2 if (lv == 2 or '上' in zi) else 1
+ILV = {1: '一審', 2: '二審', 3: '三審', 4: '抗告審'}
+def _sents(t, a, b):
+    """t[a:b] 依句號切句 → [(起, 迄)]（迄含句號）"""
+    out = []; i = a
+    for m in re.finditer('[。？]', t[a:b]):
+        e = a + m.end(); out.append((i, e)); i = e
+    if b - i > 8: out.append((i, b))
+    return out
+def _trim(t, a, e):
+    """去掉句首空白、項次（㈠、（一）、1.、一、）"""
+    while a < e:
+        m = re.match(r'(?:%s+|[：:︰，、]|[㈠-㈩]|[（(][一二三四五六七八九十\d]{1,3}[)）]|[一二三四五六七八九十]{1,3}、|[壹貳參肆伍陸柒捌玖拾]{1,2}、|\d{1,2}[\.、．])' % WS, t[a:e])
+        if not m or not m.end(): break
+        a += m.end()
+    while e > a and re.match(WS, t[e - 1]): e -= 1
+    return a, e
+def _ok(t, a, e):
+    a, e = _trim(t, a, e); x = t[a:e]
+    return len(x) >= 8 and bool(re.match(r'[一-鿿「『（(A-Za-z0-9]', x))
+def _q(t, jid, a, e, cap=170):
+    """原文節錄（長句只取頭尾兩段，都是逐字原文）"""
+    a, e = _trim(t, a, e)
+    if e - a <= cap: return [{'q': t[a:e], 'jid': jid, 'pos': a}]
+    h = t.rfind('，', a + 40, a + cap * 3 // 5); h = h + 1 if h > 0 else a + cap * 3 // 5
+    k = t.find('，', e - cap * 2 // 5, e - 20); k = k + 1 if k > 0 else e - cap * 2 // 5
+    if k <= h: return [{'q': t[a:h], 'jid': jid, 'pos': a, 'cut': 1}]
+    return [{'q': t[a:h], 'jid': jid, 'pos': a, 'cut': 1}, {'q': t[k:e], 'jid': jid, 'pos': k, 'pre': 1}]
+CLAIM = re.compile(r'(?<!被)(原告|上訴人|抗告人|再抗告人|聲請人|自訴人|異議人|再審原告)%s*(?:起訴|上訴)?(?:主張|意旨|起訴意旨)(?:要旨)?%s*(?:及(?:訴之)?聲明|及答辯)?%s*(?:略以|略稱|以)?%s*[：:︰]?' % (WS, WS, WS, WS))
+CLAIM2 = re.compile(r'(上訴|抗告|再抗告|聲請|公訴|起訴|自訴|聲明異議|再審)(?:意旨|理由)%s*(?:略以|略稱|意略以|[：:︰]|如附件)' % WS)
+DEF = re.compile(r'(被告|被上訴人|相對人|被抗告人|再審被告)%s*(?:則以|則抗辯|抗辯|答辯|則辯稱|辯稱|則略以|則謂)%s*(?:略以)?%s*[：:︰]?' % (WS, WS, WS))
+DEFM = re.compile(r'(被告|(?<!被)上訴人)[^，。]{0,12}(?:固?坦承|否認|辯稱|供稱)')
+ISSUE = re.compile(r'(兩造(?:之)?爭執(?:之)?事項|本件(?:之)?爭點|兩造(?:之)?爭點|爭點(?:厥)?為|爭執要點)%s*(?:為|如下|在於)?%s*[：:︰]?' % (WS, WS))
+AGREE = re.compile(r'(兩造(?:不爭執|所不爭執)(?:之)?事項|不爭執事項)%s*(?:[（(][^）)]{0,30}[)）])?%s*[：:︰]?' % (WS, WS))
+COURT_M = re.compile(r'((?<=[、\s\u3000\xa0：:︰])(?:本院之判斷|本院判斷|本院得心證之?理由|得心證之?理由|認定犯罪事實所憑之證據及理由|本院之認定)|(?:爭點|爭執)?(?:判斷|論斷|分述|審酌)如下)%s*[：:︰]?' % WS)
+COURT_W = re.compile(r'(本院認為|本院查|本院按|經查|經核)')
+QUES = re.compile(r'(?:[㈠-㈩]|[（(][一二三四五六七八九十]{1,2}[)）]|[一二三四五六七八九十]{1,2}、)%s*([^。？㈠-㈩]{6,140}？)' % WS)
+FACT_M = re.compile(r'犯%s*罪%s*事%s*實(?=%s*(?:[：:︰]|[一壹]、|\n|及理由))' % (WS, WS, WS, WS))
+KEY_HEAD = re.compile(r'^(經查|本院認為|本院審酌|是以|從而|據上|準此|綜上|基此|揆諸|據此|故|是|則|惟|然查|又查)')
+KEY_IN = re.compile(r'(應可採信|不足採|不可採|難認|尚非|無據|有理由|無理由|自屬|即屬|應予|堪認|足認|可認|洵屬|要難|不能證明|應負|成立|不成立|駁回|撤銷)')
+AMT = re.compile(r'(?:新臺幣|美金|美元|人民幣)?%s*(?:[\d,，\.]*\d(?:%s*[億萬千]%s*[\d,，\.]*)*|[零〇壹貳參叁肆伍陸柒捌玖拾佰仟萬億]{2,14})%s*元' % (WS, WS, WS, WS))
+PEN = re.compile(r'(處有期徒刑[^，。；]{1,14}|處拘役[^，。；]{1,10}|併?科?罰金新臺幣[^，。；]{1,12}|無期徒刑|死刑|無罪|免訴|公訴不受理|不受理)')
+def _end_of_body(t):
+    m = re.search(r'中%s*華%s*民%s*國%s*\d{2,3}%s*年' % ((WS,) * 5), t[len(t) // 3:])
+    return len(t) // 3 + m.start() if m else len(t)
+def _first(rx, t, a, b):
+    m = rx.search(t, a, b); return m
+def _seg_end(t, a, b, nxt):
+    """一段到哪裡為止：下一個標記或上限"""
+    return min([x for x in nxt if x > a] + [b])
+def autosum(out, docs, main):
+    """沒有人工整理（data_src/<案件>_story.json）的台灣案件：產生「自動摘錄」。
+    一句話＝只用欄位（當事人、案由、法院、日期、主文首句）組成；其餘每一段都是逐字原文＋位置，可按「原文」對照。"""
+    if not docs: return
+    md = next((z for z in docs if z['jid'] == main), None) or docs[-1]
+    judg = sorted([z for z in docs if z['kind'] == '判決'], key=lambda z: (z['d8'], z['lv']))
+    picks = judg[-6:] or [md]
+    if md not in picks and md['kind'] != '判決': picks = picks + [md]
+    crim = (main.split(',')[0][3:4] == 'M')
+    ps = md.get('parties') or []
+    isD = lambda r: bool(re.match(r'^(被|相對人|再審被告|追加被告|反訴被告|債務人|受處分人|受刑人|受判決人)', r)) or ('即被告' in r)
+    side_p = [p for p in ps if not isD(p['role']) and not re.search(r'參加人|第三人|參與人|公訴人', p['role'])]
+    side_d = [p for p in ps if isD(p['role'])]
+    names = lambda L: '、'.join(re.sub(r'[（(][^）)]*[)）]', '', p['name']) for p in L[:3]) + (f'等{len(L)}人' if len(L) > 3 else '')
+    cause = re.sub(r'^請求', '', md.get('cause') or '')
+    last = picks[-1] if judg else md
+    lt = next(z['text'] for z in docs if z['jid'] == last['jid'])
+    mm = (last.get('main') or '').strip(); mfirst = re.split(r'(?<=。)', mm)[0][:80] if mm else ''
+    res = f"{last['court']}{last['date']}{last['kind']}：「{re.sub(WS + '+', '', mfirst)}」" if mfirst else f"{last['court']}{last['date']}{last['kind']}"
+    if crim:
+        pro = next((p for p in ps if re.search('公訴人|自訴人', p['role'])), None)
+        who = (f"{pro['role']}{pro['name'] if '自訴' in pro['role'] else ''}" if pro else '檢察官')
+        one = f"{who}對被告{names(side_d) or '（未載）'}{('提起' + ('自訴' if pro and '自訴' in pro['role'] else '公訴')) }（{cause}）；{res}"
+        if pro and '公訴' in pro['role']: one = f"被告{names(side_d) or '（未載）'}{cause}案件；{res}"
+    elif side_p and side_d:
+        r0, r1 = side_p[0]['role'], side_d[0]['role']
+        verb = '起訴請求' if r0 == '原告' else '請求' if r0 in ('聲請人', '債權人') else '與'
+        one = f"{r0}{names(side_p)}{verb}{r1}{names(side_d)}{cause}" + ('' if verb != '與' else '事件') + f"；{res}"
+    elif side_p or side_d:
+        L = side_p or side_d; one = f"{L[0]['role']}{names(L)}{cause}事件；{res}"
+    else: one = f"{cause}；{res}"
+    keys = []
+    inst = []; seen_m = set()
+    for z in picks:
+        sig = (z['d8'], re.sub(r'\s+', '', z.get('main') or '')[:300])
+        if sig in seen_m and sig[1]: continue
+        seen_m.add(sig)
+        t = next(x['text'] for x in docs if x['jid'] == z['jid']); j = z['jid']
+        mh = re.search(r'主%s*文' % WS, t[:8000]); b0 = mh.end() if mh else 0
+        if not mh:
+            ml = re.search(r'上%s*列' % WS, t[:3000]); b0 = t.find('。', ml.end()) + 1 if ml else 0
+        E = _end_of_body(t)
+        mt = (z.get('main') or '').strip(); mpos = t.find(mt[:40], b0 - 5 if b0 else 0) if mt else -1
+        body0 = mpos + len(mt) if mpos >= 0 else b0
+        marks = {}
+        for k, rx in (('claim', CLAIM), ('claim2', CLAIM2), ('def', DEF), ('issue', ISSUE), ('agree', AGREE), ('court', COURT_M), ('fact', FACT_M)):
+            m = rx.search(t, body0, E)
+            if k in ('claim', 'def'):   # 先找標題式（後面接冒號／略以）的，找不到才用第一次出現
+                for mm in rx.finditer(t, body0, E):
+                    if re.search(r'[：:︰]|略以|則以', mm.group(0)): m = mm; break
+            while m and k in ('claim', 'claim2', 'def') and re.search('引用|援用', t[m.end():m.end() + 60].split('。')[0]):
+                m = rx.search(t, m.end(), E)   # 「…均引用原判決之記載」不是內容
+            while m and k == 'issue' and re.match(r'%s*(?:[^。：:︰]{0,6})(?:判斷|論斷|分述|說明)如下' % WS, t[m.end():m.end() + 14]):
+                m = rx.search(t, m.end(), E)   # 「就兩造爭點判斷如下」是理由段的開頭，不是爭點清單
+            if m: marks[k] = m
+        if 'court' not in marks:
+            m = COURT_W.search(t, max([x.end() for k, x in marks.items() if k in ('claim', 'claim2', 'def')] + [body0]), E)
+            if m: marks['court'] = m
+        if 'issue' in marks and 'court' in marks and marks['issue'].start() > marks['court'].start(): del marks['issue']
+        if 'claim' not in marks and 'claim2' in marks: marks['claim'] = marks['claim2']
+        if 'def' not in marks and crim:
+            m = next((x for x in DEFM.finditer(t, body0, E) if re.search('否認|辯稱', x.group(0))), None) or DEFM.search(t, body0, E)
+            if m: marks['defm'] = m
+        starts = sorted(m.start() for m in marks.values())
+        parts = []
+        def seg(k, label, cap=170, n=1, prefer=None, a0=None):
+            m = marks.get(k)
+            if not m: return
+            a = m.end() if a0 is None else a0; b = _seg_end(t, a, E, starts)
+            ss = [x for x in _sents(t, a, b) if _ok(t, *x)]
+            if not ss: return
+            pick = ss[:n]
+            if prefer:
+                extra = [s for s in ss[n:] if re.search(prefer, t[s[0]:s[1]])][:1]
+                pick = pick + extra
+            items = []
+            for s in pick: items += _q(t, j, s[0], s[1], cap)
+            if items: parts.append({'k': label, 'items': items[:3]})
+        role_of = lambda m, dflt: re.sub(WS + '+', '', m.group(1)) if m and m.group(1) else dflt
+        if crim and 'fact' in marks and marks['fact'].start() < (marks['court'].start() if 'court' in marks else E):
+            m = marks['fact']; a = m.end(); b = _seg_end(t, a, E, starts)
+            ss = [x for x in _sents(t, a, b) if _ok(t, *x)]
+            if ss: parts.append({'k': '犯罪事實', 'items': _q(t, j, ss[0][0], ss[0][1], 200)[:2]})
+        if 'claim' in marks:
+            m = marks['claim']; lab = role_of(m, '') + '主張' if m.re is CLAIM else re.sub(r'%s+|略以|略稱|意略以|[：:︰]|如附件' % WS, '', m.group(0))
+            seg('claim', lab, 170, 1, r'爰依|請求|為此|聲明', a0=m.start() if m.group(0).endswith('如附件') else None)
+        if 'def' in marks: seg('def', role_of(marks['def'], '被告') + '抗辯', 170, 1)
+        elif 'defm' in marks:
+            m = marks['defm']; s = _sents(t, m.start(), _seg_end(t, m.start() + 1, E, starts))
+            if s: parts.append({'k': '被告辯解', 'items': _q(t, j, s[0][0], s[0][1], 170)[:2]})
+        if 'issue' in marks: seg('issue', '爭點', 220, 3)
+        else:
+            qs = [m for m in QUES.finditer(t, marks['court'].end(), min(E, marks['court'].end() + 6000)) if re.search('有無|是否|可否|應否|得否|如何|為何|何者', m.group(1)) and not re.search('[：:︰【】\\[\\]]', m.group(1))][:4] if 'court' in marks else []
+            if qs: parts.append({'k': '爭點', 'items': [{'q': m.group(1), 'jid': j, 'pos': m.start(1)} for m in qs]})
+            elif 'agree' in marks: seg('agree', '不爭執事項', 120, 2)
+        # 法院判斷：理由段裡的關鍵句（經查／是以／從而…開頭，或含「無據」「應可採信」等結論語）
+        ca = marks['court'].end() if 'court' in marks else max([m.end() for m in marks.values()] + [body0])
+        ss = _sents(t, ca, E); cand = []
+        concl = None
+        for i, (a, e) in enumerate(ss):
+            a2, e2 = _trim(t, a, e); s = t[a2:e2]
+            if len(s) < 18: continue
+            if re.match(r'^(綜上所述|綜上)', s) and not re.search(r'判決如主文|裁定如主文', s): concl = (a, e); continue
+            if re.search(r'據上論結|據上論斷|判決如主文|裁定如主文', s) or (re.search(r'訴訟費用|假執行|附此敘明|不逐一論|爰依|如主文所示', s) and not KEY_IN.search(s[:60])): continue
+            if s.endswith('？') or not re.match(r'^[一-鿿「『（(]', s): continue
+            sc = (3 if KEY_HEAD.match(s) else 0) + (2 if KEY_IN.search(s) else 0) - (4 if re.match(r'^[惟然又次再另復]?按', s) else 0) + i / max(1, len(ss))
+            if sc >= 2: cand.append((sc, a, e))
+        top = sorted(sorted(cand, reverse=True)[:3], key=lambda x: x[1])
+        items = []
+        for _, a, e in top: items += _q(t, j, a, e, 170)[:2]
+        if items: parts.append({'k': '法院判斷', 'items': items[:5]})
+        if concl: parts.append({'k': '結論', 'items': _q(t, j, concl[0], concl[1], 170)[:2]})
+        if mt and mpos >= 0: parts.append({'k': '主文', 'items': _q(t, j, mpos, mpos + min(len(mt), 400), 400)[:2]})
+        il = _ilv(j, z['lv'])
+        inst.append({'lv': ILV[il], 'court': z['court'], 'no': z['no'], 'kind': z['kind'], 'date': z['date'], 'jid': j, 'parts': parts})
+        # 關鍵數字：聲明／主文裡的金額、刑度（逐字）
+        if len(keys) < 4:
+            cm = marks.get('claim')
+            if cm and not crim:
+                sm = re.search(r'聲明%s*[：:]' % WS, t[cm.end():_seg_end(t, cm.end(), E, starts)])
+                if sm:
+                    a = cm.end() + sm.end(); e = t.find('。', a); e = e + 1 if e > 0 else a + 200
+                    for m in AMT.finditer(t, a, e):
+                        v = re.sub(WS + '+', '', m.group(0))
+                        if re.search('費用|裁判費|擔保', t[max(a, m.start() - 12):m.start()]): continue
+                        if len(keys) < 4 and not any(k['v'] == v for k in keys):
+                            ls = max(t.rfind('；', a, m.start()) + 1, t.rfind('：', a, m.start()) + 1, a)
+                            le = min([x for x in (t.find('；', m.end(), e), t.find('，', m.end(), e)) if x > 0] + [e])
+                            keys.append({'v': v, 'k': f"{role_of(cm, '原告')}請求（{ILV[il]}）", 'q': t[ls:le].strip(), 'jid': j, 'pos': ls + (len(t[ls:le]) - len(t[ls:le].lstrip()))}); break
+            if mt and mpos >= 0:
+                for m in (PEN if crim else AMT).finditer(t, mpos, mpos + len(mt)):
+                    v = re.sub(WS + '+', '', m.group(0))
+                    if not crim and re.search('費用|裁判費|擔保', t[max(mpos, m.start() - 12):m.start()]): continue
+                    if len(keys) < 4 and not any(k['v'] == v for k in keys):
+                        ls = max(t.rfind('。', mpos, m.start()) + 1, mpos); le = t.find('。', m.end(), mpos + len(mt)); le = le + 1 if le > 0 else mpos + len(mt)
+                        who = max(((t.rfind(p['name'], max(mpos, ls - 80), m.start()), p['name']) for p in (side_d if crim else [])), default=(-1, ''))
+                        keys.append({'v': v, 'k': (who[1] + '・' if who[0] >= 0 else '') + f"{ILV[il]}主文", 'q': t[ls:le].strip(), 'jid': j, 'pos': ls + (len(t[ls:le]) - len(t[ls:le].lstrip()))})
+                        if crim: continue
+                        break
+    out['autosum'] = {'one': one, 'keys': keys[:4], 'instances': inst, 'crim': crim,
+                      'label': '自動摘錄（原文節錄，未經人工整理）'}
+
+def court_of(t, code):
+    """COURT 表沒有的法院：取裁判開頭「XX法院（民事／刑事）判決」的法院名（原文欄位）"""
+    h = re.sub(r'\s+', '', t[:80])
+    m = re.match(r'(.{2,20}?法院(?:.{2,3}分院)?)(?=民事|刑事|行政|判決|裁定|$)', h)
+    return m.group(1) if m else code
+
 def build(case):
     d = os.path.join(ROOT, 'raw', case); idx = json.load(open(os.path.join(d, '_index.json')))
     docs = []
@@ -88,10 +323,10 @@ def build(case):
             k = t.find(stop)
             if k > 0: t = t[:k]
         p = x['jid'].split(',')
-        code = p[0]; kind = '判決' if '判決' in t[:80] else '裁定' if '裁定' in t[:80] else ''
+        code = p[0]; t80 = re.sub(r'\s+', '', t[:120]); kind = '判決' if '判決' in t80 else '裁定' if '裁定' in t80 else ''
         main = re.search(r'主\s*文(.*?)(?:事\s*實|理\s*由|事實及理由)', t[:20000], re.S)
-        head = t[:t.find('主　文')] if '主　文' in t else t[:1500]
-        docs.append({'jid': x['jid'], 'court': COURT.get(code[:3], code), 'lv': LEVEL(code), 'no': f'{p[1]}年度{p[2]}字第{p[3]}號', 'kind': kind,
+        mh = re.search(r'主[\s\u3000\xa0]*文', t[:8000]); head = t[:mh.start()] if mh else t[:1500]
+        docs.append({'jid': x['jid'], 'court': COURT.get(code[:3]) or court_of(t, code), 'lv': LEVEL(code), 'no': f'{p[1]}年度{p[2]}字第{p[3]}號', 'kind': kind,
                      'date': roc(p[4]), 'd8': p[4], 'cause': x.get('cause', ''), 'main': (main.group(1).strip() if main else '')[:3000],
                      'parties': parties(head), 'laws': statutes(t), 'len': len(t), 'url': x['url'], 'att': x.get('att', []), 'text': t})
     docs.sort(key=lambda z: (z['d8'], z['lv']))
@@ -108,6 +343,7 @@ def build(case):
         out['graph'] = g; out['graph_dropped'] = len(bad)
         if bad: print('引句對不上、已剔除：', len(bad), bad[:5])
     attach_story(out, case, docs, idx['main'])
+    if 'story' not in out: autosum(out, docs, idx['main'])
     autofill(out, case)
     os.makedirs(os.path.join(ROOT, 'docs', 'data'), exist_ok=True)
     texts = {z['jid']: z.pop('text') for z in docs}

@@ -82,17 +82,34 @@
     return (d._bm = M);
   }
   function fallback(d) {
-    // App 內新增、尚無人工整理的案件：用主裁判抬頭的當事人（原文欄位）排出「當事人板」
+    // App 內新增、尚無人工整理的案件：用主裁判抬頭的當事人（原文欄位）排出「當事人板」；律師／代理人只當卡片小字，不當成當事人
     const main = d.docs.find(x => x.jid === d.main) || d.docs.find(x => x.kind === '判決') || d.docs[0] || { parties: [] };
-    const ps = (main.parties || []);
-    const defs = ps.filter(p => /被告/.test(p.role)).slice(0, 24), pro = ps.find(p => /公訴人|檢察官|自訴人/.test(p.role) || /檢察署|檢察官/.test(p.name)), others = ps.filter(p => p !== pro && !/被告|公訴人|檢察官|自訴人/.test(p.role)).slice(0, 8);
+    const ps = (main.parties || []), crim = /^...M/.test(d.main || main.jid || '');
+    const isOrg = n => /公司|股份|有限|法人|協會|基金會|銀行|政府|局$|署$|部$|處$|所$|院$|會$|分局|市$|縣$/.test(n);
+    const kindOf = n => /政府|局$|署$|部$|分局|市$|縣$|檢察/.test(n) ? 'gov' : isOrg(n) ? 'org' : 'person';
+    const subOf = (p, dflt) => [p.lawyers ? (p.lr || dflt) + '：' + p.lawyers.join('、') : '', p.rep ? '代表人 ' + p.rep : ''].filter(Boolean).join('；') || p.role;
     const nodes = [], links = [];
-    nodes.push({ id: 'P', lane: 0, row: 0, kind: 'gov', name: pro ? pro.name : '檢察官', sub: pro ? pro.role : '', lines: [] });
-    nodes.push({ id: 'J', lane: 0, row: 0, x: 1, kind: 'gov', name: main.court || '法院', sub: `${main.no || ''} ${main.kind || ''}`, lines: [] });
-    defs.forEach((p, i) => { nodes.push({ id: 'D' + i, lane: 1, row: i, kind: /公司|股份|有限/.test(p.name) ? 'org' : 'person', def: true, name: p.name, sub: p.lawyers ? '辯護人：' + p.lawyers.join('、') : p.role, lines: [] });
-      links.push({ i: links.length, from: 'P', to: 'D' + i, n: 0, t: /自訴/.test(pro && pro.role || '') ? '自訴' : /聲請/.test(pro && pro.role || '') ? '聲請' : '起訴', sl: 'proc' }); links.push({ i: links.length, from: 'J', to: 'D' + i, n: 0, t: main.kind || '裁判', sl: 'proc' }) });
-    others.forEach((p, i) => nodes.push({ id: 'O' + i, lane: 2, row: i, kind: 'person', name: p.name, sub: p.role + (p.rep ? '・代表人 ' + p.rep : ''), lines: [] }));
-    return { lanes: ['檢察官與法院', '被告', '其他當事人'], nodes, links, notes: {}, title: '當事人板', curated: false };
+    const J = { id: 'J', lane: 0, row: 0, x: 1, kind: 'gov', name: main.court || '法院', sub: `${main.no || ''} ${main.kind || ''}`, lines: [] };
+    if (crim) {
+      const defs = ps.filter(p => /被告/.test(p.role)).slice(0, 24), pro = ps.find(p => /公訴人|檢察官|自訴人/.test(p.role) || /檢察署|檢察官/.test(p.name)), others = ps.filter(p => p !== pro && !/被告|公訴人|檢察官|自訴人/.test(p.role)).slice(0, 8);
+      nodes.push({ id: 'P', lane: 0, row: 0, kind: 'gov', name: pro ? pro.name : '檢察官', sub: pro ? pro.role : '', lines: [] }, J);
+      defs.forEach((p, i) => { nodes.push({ id: 'D' + i, lane: 1, row: i, kind: isOrg(p.name) ? 'org' : 'person', def: true, name: p.name, sub: subOf(p, '辯護人'), lines: [] });
+        links.push({ i: links.length, from: 'P', to: 'D' + i, n: 0, t: /自訴/.test(pro && pro.role || '') ? '自訴' : /聲請/.test(pro && pro.role || '') ? '聲請' : '起訴', sl: 'proc' }); links.push({ i: links.length, from: 'J', to: 'D' + i, n: 0, t: main.kind || '裁判', sl: 'proc' }) });
+      others.forEach((p, i) => nodes.push({ id: 'O' + i, lane: 2, row: i, kind: kindOf(p.name), name: p.name, sub: p.role + (p.rep ? '・代表人 ' + p.rep : ''), lines: [] }));
+      return { lanes: ['檢察官與法院', '被告', '其他當事人'], nodes, links, notes: {}, title: '當事人板', curated: false };
+    }
+    // 民事／行政：原告方｜被告方｜法院
+    const isD = r => /^(被|相對人|再審被告|追加被告|反訴被告|債務人|受處分人)/.test(r);
+    const A = ps.filter(p => !isD(p.role) && !/參加人|第三人|參與人/.test(p.role)).slice(0, 12), B = ps.filter(p => isD(p.role)).slice(0, 12), O = ps.filter(p => /參加人|第三人|參與人/.test(p.role)).slice(0, 6);
+    const r0 = (A[0] || {}).role || '原告', r1 = (B[0] || {}).role || '被告';
+    const verb = /上訴/.test(r0) ? '上訴' : /抗告/.test(r0) ? '抗告' : /聲請|債權/.test(r0) ? '聲請' : /異議/.test(r0) ? '異議' : '起訴請求';
+    A.forEach((p, i) => nodes.push({ id: 'A' + i, lane: 0, row: i, kind: kindOf(p.name), name: p.name, sub: subOf(p, '代理人'), lines: [] }));
+    B.forEach((p, i) => nodes.push({ id: 'B' + i, lane: 1, row: i, kind: kindOf(p.name), def: false, name: p.name, sub: subOf(p, '代理人'), lines: [] }));
+    J.lane = 2; J.x = 0; nodes.push(J);
+    O.forEach((p, i) => nodes.push({ id: 'O' + i, lane: 3, row: i, kind: kindOf(p.name), name: p.name, sub: p.role + (p.rep ? '・代表人 ' + p.rep : ''), lines: [] }));
+    A.slice(0, 4).forEach((a, i) => B.slice(0, 4).forEach((b, k) => links.push({ i: links.length, from: 'A' + i, to: 'B' + k, n: 0, t: verb + (main.cause ? '（' + main.cause + '）' : ''), sl: 'proc', dash: true })));
+    [...A.slice(0, 6).map((_, i) => 'A' + i), ...B.slice(0, 6).map((_, i) => 'B' + i)].forEach(id => links.push({ i: links.length, from: 'J', to: id, n: 0, t: main.kind || '裁判', sl: 'proc' }));
+    return { lanes: [r0.replace(/即.*$/, '') + '方', r1.replace(/即.*$/, '') + '方', '法院', '其他'], nodes, links, notes: {}, title: '當事人板', curated: false };
   }
   window.BOARD = { model };
 
@@ -153,7 +170,7 @@
     M.nodes.forEach(n => { if (n.verdict) cnt.proc = (cnt.proc || 0) + 0 });
     const hasV = M.nodes.some(n => n.verdict);
     return `<div class="bd-leg" id="bdl"><button data-s="" class="on">全部線索</button>${Object.entries(SL).filter(([k]) => cnt[k] || (k === 'proc' && hasV)).map(([k, v]) => `<button data-s="${k}"><i style="background:var(${v.v})"></i>${v.t}${cnt[k] ? ' ' + cnt[k] : ''}</button>`).join('')}</div>
-      <div class="bd-key"><span><s></s>${M.us ? '起訴書明載（指控）' : '法院認定'}</span><span><s class="d"></s>${M.us ? '另有說明' : '主張／未經認定'}</span><span><em></em>被告</span><span>點卡片看人物檔案・點線或圈碼看原文</span></div>
+      <div class="bd-key"><span><s></s>${M.us ? '起訴書明載（指控）' : '法院認定'}</span><span><s class="d"></s>${M.us ? '另有說明' : '主張／未經認定'}</span>${M.nodes.some(n => n.def) ? '<span><em></em>被告</span>' : ''}<span>點卡片看人物檔案・點線或圈碼看原文</span></div>
       <div class="bd" id="bd"></div>
       ${M.steps.length ? `<div class="stepbar" id="sb"><button class="nv" data-g="-1" aria-label="上一步">‹</button><button class="cap" id="sbc"></button><button class="nv pri" data-g="1" aria-label="下一步">›</button></div>` : ''}
       <div class="src">${M.curated ? (M.us ? '全部內容為起訴書指控，被告在經證明有罪前推定無罪。' : '依判決認定事實繪製。') + '每一步的說明都已逐字比對原文；照片只用官方來源且授權明確者，其餘以姓氏字卡代替。' : '尚無人工整理：依主裁判抬頭列出當事人（原文欄位），之後每日自動更新。'}</div>`;

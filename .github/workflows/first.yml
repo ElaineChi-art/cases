@@ -1,0 +1,55 @@
+name: first
+# 新增追蹤的「快速第一次整理」：App 按「開始追蹤」→ GAS 立即叫醒 → 只處理新案件（約 1–2 分鐘）→ 發布
+concurrency: {group: first, cancel-in-progress: false}
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q cryptography pypdf
+      - name: 解密設定
+        env:
+          MM_KEY: ${{ secrets.MM_KEY }}
+        run: python3 build/enc.py --dec
+      - name: 併入 App 裡新增的追蹤（含改名）
+        env:
+          GAS_URL: ${{ secrets.GAS_URL }}
+          GAS_TOKEN: ${{ secrets.GAS_TOKEN }}
+        run: python3 build/gas_merge.py
+      - name: 抓裁判（邊做邊回報進度）
+        id: f
+        env:
+          GAS_URL: ${{ secrets.GAS_URL }}
+          GAS_TOKEN: ${{ secrets.GAS_TOKEN }}
+        run: python3 build/first.py fetch
+      - name: 整理＋加密
+        if: steps.f.outputs.ids != ''
+        env:
+          MM_KEY: ${{ secrets.MM_KEY }}
+        run: |
+          python3 build/parse.py ${{ steps.f.outputs.ids }}
+          python3 build/enc.py
+      - name: 存回網站
+        if: steps.f.outputs.ids != ''
+        run: |
+          git config user.name "cases-bot"
+          git config user.email "cases-bot@users.noreply.github.com"
+          git add docs/data/*.enc docs/data/*.sha
+          git diff --cached --quiet && exit 0
+          git commit -qm "新增追蹤：第一次整理 ${{ steps.f.outputs.ids }}"
+          git stash -q -u || true
+          for i in 1 2 3 4; do git pull -q --rebase -X theirs && git push -q && exit 0; sleep $((i*5)); done; exit 1
+      - name: 回報
+        if: always() && steps.f.outputs.ids != ''
+        env:
+          GAS_URL: ${{ secrets.GAS_URL }}
+          GAS_TOKEN: ${{ secrets.GAS_TOKEN }}
+        run: python3 build/first.py ${{ job.status == 'success' && 'pushed' || 'fail' }} ${{ steps.f.outputs.ids }}

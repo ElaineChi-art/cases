@@ -2,6 +2,7 @@
 流程：App → 她的 GAS 排隊（twsearch）→ 雲端鬧鐘叫醒本工作 → 這裡讀佇列（twq）→ 查司法院 → 結果回存 GAS（twres）→ App 輪詢取回。
 可輸入案號（113年度金訴字第51號）或關鍵字（當事人、案名，全文檢索）。本機測試：python3 build/tw_search.py --q 京華城"""
 import re, html, sys, os, json, time, urllib.request, urllib.parse, http.cookiejar
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15'
 FJ = 'https://judgment.judicial.gov.tw/FJUD/'
 def txt(h): return re.sub(r'\s+', ' ', html.unescape(re.sub(r'<[^>]+>', ' ', h or ''))).strip()
@@ -44,9 +45,22 @@ def search(q, sys_=''):
         g['n'] += 1; g['last'] = max(g['last'], x['date'])
         if '判決' in x['title'] and (not g['judg'] or p[4] > g['judg'].split(',')[4]): g['judg'] = x['jid']; g['title'] = x['title']
         if not g['main'] or p[4] > g['main'].split(',')[4]: g['main'] = x['jid']
-    gs = sorted(by.values(), key=lambda g: g['last'], reverse=True)
+    # 排序：有「判決」的優先（主案），同一案號出現越多次越像主案，再依最新日期
+    gs = sorted(by.values(), key=lambda g: (bool(g['judg']), g['n'], g['last']), reverse=True)
     for g in gs: g['main'] = g.pop('judg') or g['main']
-    return {'total': total, 'groups': gs[:40], 'byNo': bool(no)}
+    gs = gs[:40]; name_all(gs[:6], '' if no else q)
+    return {'total': total, 'groups': gs, 'byNo': bool(no)}
+def name_all(gs, kw):
+    """前幾個結果各讀一次判決開頭，抓當事人 → 自動取名（有名的案件用維基百科條目名，例如「京華城案」）"""
+    import concurrent.futures as cf, casename
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import fetch_tw
+    def one(g):
+        try:
+            t = fetch_tw.text_of(fetch_tw.get(FJ + 'data.aspx?ty=JD&id=' + urllib.parse.quote(g['main']), tries=2))
+            r = casename.suggest(t, g['cause'], g['sys'], kw)
+            g['sug'] = {k: r[k] for k in ('name', 'famous', 'plain')}
+        except Exception as e: print('取名失敗', g['no'], e)
+    with cf.ThreadPoolExecutor(6) as ex: list(ex.map(one, gs))
 def gas(body):
     u, t = os.environ['GAS_URL'], os.environ['GAS_TOKEN']; body['t'] = t
     return json.loads(urllib.request.urlopen(urllib.request.Request(u, data=json.dumps(body, ensure_ascii=False).encode(), headers={'Content-Type': 'text/plain'}), timeout=60).read())

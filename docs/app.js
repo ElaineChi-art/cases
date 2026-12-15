@@ -105,6 +105,10 @@ function status(d) {
   if (J(3)) { label = '三審已判決'; at = 3 } else if (lv(3).length) { label = '三審審理中'; at = 3 }
   else if (J(2)) { label = '二審已判決'; at = 2 } else if (lv(2).length) { label = '二審審理中'; at = 2 }
   else if (J(1)) { label = '一審已判決'; at = 1 } else { label = '一審審理中'; at = 1 }
+  // 歷審清單已列上級審案號、但裁判尚未公開（例如剛上訴）：視為上級審審理中
+  const hid = d.hidden || [];
+  if (at === 1 && J(1) && hid.some(h => /高等(行政)?法院.*年度\s*上/.test(h))) { label = '二審審理中'; at = 2 }
+  else if (at === 2 && J(2) && hid.some(h => /最高(行政)?法院.*年度\s*台\s*上/.test(h))) { label = '三審審理中'; at = 3 }
   const st = n => n < at ? 'd' : n === at ? (J(n) ? 'd' : 'c') : '';
   const civ = !isCrim(d), off = civ ? 1 : 2;
   const rail = (civ ? [['起訴', 'd']] : [['偵查', 'd'], ['起訴', 'd']]).concat([['一審', st(1)], ['二審', st(2)], ['三審', st(3)]]);
@@ -140,6 +144,7 @@ A.home = () => {
     const oldN = JSON.stringify(LS.get('names', {})); LS.set('names', j.names || {});
     if (JSON.stringify(j.names || {}) !== oldN) { applyNames(); CASES.forEach(c => { const el = document.querySelector(`[data-case="${c.id}"] .t`); if (el) el.textContent = c.t }) }
     const built = new Set(CASES.map(c => c.id)), pend = j.cases.filter(c => !built.has(c.id)), P = j.prog || {};
+    CASES.forEach(c => { const pg = P[c.id] || {}, el = document.querySelector(`[data-case="${c.id}"] .r1`); if (el && /^(cur|cerr)$/.test(pg.st) && !el.querySelector('.cu')) el.insertAdjacentHTML('beforeend', `<span class="nw cu">${pg.st === 'cur' ? '深度整理中' : '深度整理重試中'}</span>`) });
     if (!pend.length) return;
     $('#usr').innerHTML = `<div class="sech"><h2>雲端整理中</h2><small>${pend.length} 件</small></div><div class="cases">${pend.map(c => { const pg = P[c.id] || {}; return `<button class="case" data-live="${esc(c.id)}" style="--st:var(--s-proc)"><div class="r1"><span class="flag">${c.type === 'tw' ? 'TW' : 'US'}</span><span class="stt">${pg.st === 'err' ? '整理失敗' : '整理中'}</span></div><div class="t">${esc((j.names || {})[c.id] || c.name)}</div><div class="no">${esc(c.type === 'tw' ? (c.court || '') + ' ' + (c.no || '') : c.dockets.length + ' 個案卷')}</div><div class="last"><span>${esc(pg.msg || '等待雲端開始')}</span></div></button>` }).join('')}</div>`;
     $$('[data-live]').forEach(b => b.onclick = () => { const c = j.cases.find(x => x.id === b.dataset.live); go('prep', { c }) });
@@ -304,6 +309,7 @@ TAB.sum = async (d, id, c) => {
     const A = d.autosum, ps = main.parties || [];
     const pq = s => esc(String(s || '').replace(/[\s　\xa0]+/g, ' '));
     const qi = it => { REG.push(it); return `<span class="aq">${it.pre ? '…' : ''}${pq(it.q)}${it.cut ? '…' : ''}<button class="ref" data-rf="${REG.length - 1}">原文</button></span>` };
+    if (c && c.user) h += `<div class="panel" id="curst"><div class="ph">深度整理</div><div class="small muted">讀取進度中…</div></div>`;
     if (A) h += `<div class="panel"><div class="ph">案情速覽<span class="r" style="color:var(--ink3);font-weight:600">自動</span></div><div class="autotag">${esc(A.label)}</div><div class="lead">${esc(A.one)}</div><div class="credit" style="margin-top:4px">這句由裁判的當事人、案由、法院、日期與主文首句欄位組成。</div>
       ${(A.keys || []).length ? `<div class="keys">${A.keys.map(k => { REG.push(k); return `<button data-rf="${REG.length - 1}"><span class="v">${esc(k.v)}</span><span class="k">${esc(k.k)}</span></button>` }).join('')}</div>` : ''}</div>`;
     if (ps.length) h += `<div class="panel" id="ppl"><div class="ph">當事人<span class="r" style="color:var(--ink3);font-weight:600">${esc(main.court || '')} ${esc(main.kind || '')}抬頭</span></div><table class="ppl">${ps.slice(0, 30).map((p, i) => `<tr${i >= 8 ? ' class="more"' : ''}><td class="n">${esc(p.name)}<small>${esc(p.role)}</small></td><td class="muted">${p.rep ? '代表人／法定代理人：' + esc(p.rep) + (p.lawyers ? '<br>' : '') : ''}${p.lawyers ? esc(p.lr || (/被告/.test(p.role) && A && A.crim ? '辯護人' : '代理人')) + '：' + esc(p.lawyers.join('、')) : ''}</td></tr>`).join('')}</table>${ps.length > 8 ? `<button class="lnk" id="pplm" style="margin-top:8px">顯示全部 ${ps.length} 位 ▾</button>` : ''}</div>`;
@@ -330,6 +336,21 @@ TAB.sum = async (d, id, c) => {
   return h + `<div class="src">${us ? '起訴內容為檢方指控，判決確定前推定無罪。' : ''}每段都附「原文」按鈕，引句經程式逐字比對${us ? '起訴書與法院文件' : '裁判'}才收錄；「最新文件」「新進展」為每日自動摘錄原文，不含推論。</div>`;
 };
 TABA.sum = id => {
+  const cs = $('#curst');
+  if (cs) {
+    const me = cur(), t = setInterval(() => { if (cur() !== me || !document.body.contains(cs)) return clearInterval(t); poll() }, 20000);
+    const poll = () => gas('list').then(j => {
+      const pg = (j.prog || {})[id] || {}, ago = pg.at ? Math.max(0, Math.round((Date.now() - pg.at) / 60000)) : 0;
+      let b;
+      if (pg.st === 'cur') b = `<div style="font-weight:700">${esc(pg.msg)}</div><div class="prog"><i></i></div><div class="small muted" style="margin-top:6px">已進行 ${ago} 分鐘。由你的 Mac 逐字閱讀全部裁判，整理成和輝達案、京華城案一樣的速覽、人物卡、各審 IRAC、關係板與時間軸；完成後這頁自動換成完整版。</div>`;
+      else if (pg.st === 'cdone') { clearInterval(t); b = `<div style="font-weight:700">深度整理完成</div><button class="btn pri" id="curre" style="margin-top:8px;width:100%">載入完整版</button>`; }
+      else if (pg.st === 'cerr') b = `<div style="font-weight:700;color:var(--red)">${esc(pg.msg)}</div>`;
+      else b = `<div style="font-weight:700">排隊等待深度整理</div><div class="small muted" style="margin-top:4px">你的 Mac 每 10 分鐘檢查一次新案件（開機連網時自動進行，睡眠醒來會補做）。下面先顯示自動摘錄。</div>`;
+      cs.innerHTML = `<div class="ph">深度整理</div>${b}`;
+      const r = $('#curre'); if (r) r.onclick = () => location.reload();
+    }).catch(() => { });
+    poll();
+  }
   $$('#tc [data-doc]').forEach(b => b.onclick = () => go('read', { id, jid: b.dataset.doc }));
   $$('#tc [data-tabgo]').forEach(b => b.onclick = () => switchTab(id, b.dataset.tabgo));
   const m = $('#pplm'); if (m) m.onclick = () => { const p = $('#ppl'); p.classList.toggle('open'); m.textContent = p.classList.contains('open') ? '收合 ▴' : `顯示全部 ▾` };

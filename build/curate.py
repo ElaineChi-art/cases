@@ -1,0 +1,364 @@
+"""深度整理（本機）：把 App 裡新增的案件整理成和 c1／c4 一樣的完整版（速覽、歷審索引、基本事實、各審級 IRAC、關係板、時間軸、官方照片）。
+雲端沒有語言模型，所以由她的 Mac 執行（launchd：~/Library/LaunchAgents/tw.elaine.cases-curate.plist → build/curate_local.sh → 本檔 run）。
+
+  python3 build/curate.py run            找出「沒有深度整理」或「整理後又有新裁判」的使用者案件 → 叫 Claude Code（headless）整理 → 驗證 → 加密 → 推上網站
+  python3 build/curate.py check <id>     驗證 data_src/<id>_story.json：結構、每句引句逐字對上原文（Claude 整理時自己也會跑）
+  python3 build/curate.py photo <url> <slug>   下載官方照片、裁成 256×256 → docs/img/people/<slug>.jpg
+  python3 build/curate.py ly <姓名>      查立法院開放資料的立法委員官方照片網址
+
+快速版（自動摘錄）仍由雲端 first.yml 先產生；這裡做好後會取代它。所有引句都要逐字出現在裁判原文，否則退回重修。"""
+import os, re, sys, json, glob, time, fcntl, shutil, subprocess, urllib.request, urllib.parse, datetime, unicodedata
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, 'build'))
+WORK = os.path.join(ROOT, '_private', 'curate'); os.makedirs(WORK, exist_ok=True)
+STATE = os.path.join(WORK, 'state.json')
+LOG = os.path.expanduser('~/Library/Logs/cases-curate.log')
+UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15'
+
+def log(*a):
+    s = time.strftime('%F %T ') + ' '.join(str(x) for x in a)
+    print(s, flush=True)
+
+def sh(cmd, check=True, timeout=900, **kw):
+    r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=timeout, **kw)
+    if check and r.returncode: raise RuntimeError(f'{cmd[:3]} 失敗：{(r.stderr or r.stdout)[-800:]}')
+    return r
+
+# ── GAS ──
+def gas(body):
+    u, t = os.environ.get('GAS_URL'), os.environ.get('GAS_TOKEN')
+    if not u: return {}
+    body = dict(body, t=t)
+    for k in range(3):
+        try: return json.loads(urllib.request.urlopen(urllib.request.Request(u, data=json.dumps(body, ensure_ascii=False).encode(), headers={'Content-Type': 'text/plain'}), timeout=60).read())
+        except Exception as e:
+            if k == 2: log('GAS 失敗', e); return {}
+            time.sleep(4)
+def prog(i, st, msg): gas({'a': 'prog', 'id': i, 'st': st, 'msg': msg}); log(i, st, msg)
+
+# ── 原文 ──
+def load_docs(case):
+    """與 parse.build 相同的切法（含截掉頁尾），回傳 [{jid, court, no, date, kind, lv, text}]"""
+    import parse
+    d = os.path.join(ROOT, 'raw', case); docs = []
+    for f in sorted(glob.glob(os.path.join(d, '*.json'))):
+        if os.path.basename(f).startswith('_'): continue
+        x = json.load(open(f)); t = x.get('text') or ''
+        for stop in ('提供自107年6月15日起之檢方書類', '非本院主管法規請至'):
+            k = t.find(stop)
+            if k > 0: t = t[:k]
+        jid = x['jid']; p = jid.split(',')
+        if len(p) >= 5 and p[4].isdigit():
+            t80 = re.sub(r'\s+', '', t[:120]); kind = '判決' if '判決' in t80 else '裁定' if '裁定' in t80 else ''
+            docs.append({'jid': jid, 'court': parse.COURT.get(p[0][:3]) or parse.court_of(t, p[0]), 'no': f'{p[1]}年度{p[2]}字第{p[3]}號', 'date': parse.roc(p[4]), 'd8': p[4], 'kind': kind, 'lv': parse.LEVEL(p[0]), 'text': t})
+        else:   # 美國：CourtListener／起訴書等
+            docs.append({'jid': jid, 'court': x.get('court', ''), 'no': x.get('doc', ''), 'date': x.get('date', ''), 'd8': (x.get('date') or '').replace('-', ''), 'kind': '', 'lv': 1, 'text': t})
+    docs.sort(key=lambda z: (z['d8'], z['lv']))
+    return docs
+
+def story_path(case): return os.path.join(ROOT, 'data_src', f'{case}_story.json')
+
+# ── 驗證 ──
+def check(case, quiet=False):
+    """回傳問題清單（空＝通過）。引句逐字比對用和 parse.attach_story 一樣的規則（容許空白與全半形差異）。"""
+    P = []
+    sp = story_path(case)
+    if not os.path.exists(sp): return ['沒有 data_src/%s_story.json' % case]
+    try: st = json.load(open(sp, encoding='utf-8'))
+    except Exception as e: return [f'JSON 格式錯誤：{e}']
+    docs = load_docs(case)
+    if not docs: return ['raw/%s 沒有任何裁判原文' % case]
+    by = {z['jid']: z['text'] for z in docs}
+    sq = lambda t: re.sub(r'\s+', '', unicodedata.normalize('NFKC', t))
+    flat = {j: sq(t) for j, t in by.items()}
+    def hit(q, only=None):
+        js = only or list(by)
+        for j in js:
+            if q in by[j]: return j
+        for j in js:
+            if sq(q) and sq(q) in flat[j]: return j
+    def qchk(o, where, k='q', only=None, need=True):
+        q = o.get(k) or ''
+        if not q:
+            if need: P.append(f'{where}：缺少引句 {k}')
+            return
+        if len(sq(q)) < 6: P.append(f'{where}：引句太短（至少 6 字）「{q}」')
+        j = hit(q, only)
+        if not j:
+            other = hit(q) if only else None
+            P.append(f'{where}：引句對不上{"該審級裁判（在其他裁判找到：" + other + "）" if other else "任何裁判原文"}「{q[:60]}」')
+    for k in ('title', 'quick', 'facts', 'instances', 'sections', 'chart', 'timeline'):
+        if not st.get(k): P.append(f'缺少 {k}')
+    Q = st.get('quick') or {}
+    for k in ('one', 'now'):
+        if not Q.get(k): P.append(f'quick.{k} 缺少')
+    qchk(Q, 'quick.q')
+    if len(Q.get('keys') or []) < 3: P.append('quick.keys 至少 3 個關鍵數字／事實')
+    for i, k in enumerate(Q.get('keys') or []):
+        if not (k.get('k') and k.get('v')): P.append(f'quick.keys[{i}] 要有 k 與 v')
+        qchk(k, f'quick.keys[{i}]')
+    if not Q.get('people'): P.append('quick.people 缺少')
+    for i, p in enumerate(Q.get('people') or []):
+        if not (p.get('name') and p.get('role')): P.append(f'quick.people[{i}] 要有 name、role')
+        qchk(p, f'quick.people[{i}]（{p.get("name")}）')
+    if len(st.get('facts') or []) < 3: P.append('facts 至少 3 段')
+    for i, f in enumerate(st.get('facts') or []): qchk(f, f'facts[{i}]')
+    for si, s in enumerate(st.get('sections') or []):
+        for ii, it in enumerate(s.get('items') or []): qchk(it, f'sections[{si}].items[{ii}]')
+    pub_j = [z['jid'] for z in docs if z['kind'] == '判決'] or [z['jid'] for z in docs]
+    covered = set()
+    for n, ins in enumerate(st.get('instances') or []):
+        js = [j for j in ins.get('jids') or [] if j]
+        bad = [j for j in js if j not in by]
+        if bad: P.append(f'instances[{n}].jids 有不存在的裁判：{bad}')
+        js = [j for j in js if j in by]; covered.update(js)
+        for k in ('lv', 'head', 'title'):
+            if not ins.get(k): P.append(f'instances[{n}].{k} 缺少')
+        if js and not ins.get('irac'): P.append(f'instances[{n}] 有公開裁判但沒有 irac')
+        for r, ir in enumerate(ins.get('irac') or []):
+            for k in ('i', 'r', 'a', 'c'):
+                if not ir.get(k): P.append(f'instances[{n}].irac[{r}].{k} 缺少')
+            qchk(ir, f'instances[{n}].irac[{r}]', only=js or None)   # 每個審級只能引自己的裁判
+        if ins.get('rq'): qchk(ins, f'instances[{n}].rq', 'rq', only=js or None)
+    miss = [j for j in pub_j if j not in covered]
+    if miss: P.append(f'這些公開判決沒有放進任何 instances.jids：{miss}')
+    ch = st.get('chart') or {}
+    ids = {b.get('id') for b in ch.get('boxes') or []}
+    if len(ids) < 3: P.append('chart.boxes 至少 3 個')
+    for b in ch.get('boxes') or []:
+        if not isinstance(b.get('lane'), int) or not (0 <= b['lane'] < len(ch.get('lanes') or [])): P.append(f'chart.boxes {b.get("id")} 的 lane 不在 lanes 範圍')
+        if not b.get('lines'): P.append(f'chart.boxes {b.get("id")} 缺 lines')
+        if b.get('parent') and b['parent'] not in ids: P.append(f'chart.boxes {b.get("id")} 的 parent 不存在')
+        if b.get('geo') and not st.get('crossborder'): P.append(f'chart.boxes {b.get("id")} 有 geo：只有跨國案件才可填（並在最上層加 "crossborder": true）')
+    ns = set()
+    for l in ch.get('links') or []:
+        if l.get('from') not in ids or l.get('to') not in ids: P.append(f'chart.links {l.get("from")}→{l.get("to")} 指到不存在的 box')
+        if l.get('n'): ns.add(l['n'])
+    if len(ns) < 3: P.append('chart.links 至少 3 條有編號 n 的步驟（依時間先後）')
+    notes = {x.get('n') for x in ch.get('notes') or []}
+    if ns - notes: P.append(f'chart.notes 缺少這些步驟的說明：{sorted(ns - notes)}')
+    if sorted(ns) != list(range(1, len(ns) + 1)): P.append(f'chart.links 的 n 要從 1 連續編號：{sorted(ns)}')
+    for x in ch.get('notes') or []: qchk(x, f'chart.notes[n={x.get("n")}]')
+    for pi, p in enumerate(st.get('timeline') or []):
+        for ii, it in enumerate(p.get('items') or []):
+            if not (it.get('d') and it.get('text')): P.append(f'timeline[{pi}].items[{ii}] 要有 d、text')
+            qchk(it, f'timeline[{pi}].items[{ii}]')
+    for k, ph in (st.get('photos') or {}).items():
+        if not (ph.get('src') and ph.get('credit') and ph.get('url') and ph.get('lic')): P.append(f'photos[{k}] 要有 src、credit、url、lic（授權依據）')
+        elif not os.path.exists(os.path.join(ROOT, 'docs', ph['src'])): P.append(f'photos[{k}] 圖檔不存在：docs/{ph["src"]}')
+        if k not in {b.get('node') for b in ch.get('boxes') or []}: P.append(f'photos[{k}] 的 key 要等於某個 chart.boxes 的 node')
+    if not quiet:
+        print('通過 ✅' if not P else f'未通過：{len(P)} 項'); [print(' -', x) for x in P[:80]]
+    return P
+
+# ── 照片 ──
+def photo(url, slug):
+    from PIL import Image
+    import io
+    if not re.match(r'^[a-z0-9-]{2,60}$', slug): raise SystemExit('slug 只能小寫英數與 -')
+    b = urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': UA}), timeout=60).read()
+    im = Image.open(io.BytesIO(b)).convert('RGB'); w, h = im.size
+    if h > w: s = int(w * 0.86); x = (w - s) // 2; y = int(h * 0.04)   # 直式證件照：取上方臉部
+    else: s = int(h * 0.9); x = (w - s) // 2; y = (h - s) // 2
+    out = os.path.join(ROOT, 'docs', 'img', 'people', slug + '.jpg'); os.makedirs(os.path.dirname(out), exist_ok=True)
+    im.crop((x, y, x + s, y + s)).resize((256, 256), Image.LANCZOS).save(out, quality=86)
+    print('已存', out, '→ story.photos 的 src 請填', 'img/people/' + slug + '.jpg', '；請用 Read 打開這張圖確認是本人正臉')
+
+def ly(name):
+    """立法院開放資料（ly.govapi.tw 轉發立法院資料開放平臺）：依姓名找最近一屆的官方照片"""
+    for term in range(11, 4, -1):
+        try:
+            j = json.loads(urllib.request.urlopen(urllib.request.Request('https://ly.govapi.tw/v2/legislators/%d/%s' % (term, urllib.parse.quote(name)), headers={'User-Agent': UA}), timeout=30).read())
+        except Exception: continue
+        d = j.get('data') or {}
+        if d.get('照片位址'):
+            u = re.sub(r'(?<!:)//+', '/', d['照片位址'])
+            print(json.dumps({'屆': term, '姓名': d.get('委員姓名'), '黨籍': d.get('黨籍'), '選區': d.get('選區名稱'), '照片': u,
+                              'credit': f'立法院全球資訊網（第{term}屆立法委員{d.get("委員姓名")}官方照片）／裁切',
+                              'lic': '立法院網站資料開放宣告：網站刊載之資料與素材以無償、非專屬、得再授權方式提供公眾使用，應註明出處（https://www.ly.gov.tw/Pages/List.aspx?nodeid=10772）'}, ensure_ascii=False)); return
+    print('查無此立法委員')
+
+# ── 排程主流程 ──
+def sstate():
+    try: return json.load(open(STATE))
+    except Exception: return {}
+def save_state(s): json.dump(s, open(STATE, 'w'), ensure_ascii=False, indent=1)
+
+def find_claude():
+    c = [shutil.which('claude')] + glob.glob(os.path.expanduser('~/.local/bin/claude')) + glob.glob(os.path.expanduser('~/.claude/local/claude'))
+    c += sorted(glob.glob(os.path.expanduser('~/.vscode/extensions/anthropic.claude-code-*/resources/native-binary/claude')), key=lambda p: [int(x) for x in re.findall(r'\d+', p.split('claude-code-')[1].split('-darwin')[0])])[::-1]
+    c += sorted(glob.glob(os.path.expanduser('~/Library/Application Support/Claude/claude-code*/*/claude')))[::-1]
+    for p in c:
+        if p and os.access(p, os.X_OK): return p
+
+def eta_min(docs): return max(6, min(45, 5 + sum(len(z['text']) for z in docs) // 12000))
+
+def prompt(case, meta, docs, old, problems):
+    lst = '\n'.join(f"- {z['jid']}｜{z['court']} {z['no']} {z['kind']}｜{z['date']}｜{len(z['text'])} 字｜raw/{case}/{z['jid'].replace(',', '_')}.json" for z in docs)
+    hidden = meta.get('hidden') or []
+    return f"""你是台灣法律研究助理，要把一個使用者新增追蹤的案件，整理成和本 App 旗艦案例（c1 京華城案、c4 台積電2奈米案、udda61a9e 沈伯洋訴傅崐萁案）同等品質的「深度整理」。工作目錄是 ~/Projects/cases。
+
+## 案件
+- 代號：{case}
+- 名稱：{meta.get('name', '')}
+- 主裁判：{meta.get('main', '')}
+- 類型：{'刑事' if re.match(r'^...M', meta.get('main', '')) else '美國聯邦' if meta.get('type') == 'us' else '民事／行政'}
+- 公開裁判（全文是 JSON 檔的 text 欄位）：
+{lst}
+- 歷審清單上尚未公開全文的裁判：{('；'.join(hidden)) or '無'}
+
+## 你要做的事
+1. 先讀範例，學格式與寫法：data_src/udda61a9e_story.json（民事、單一判決）、data_src/c4_story.json（刑事、多被告、多審級裁定）。注意：範例只學格式，內容一個字都不能搬。
+2. 完整讀完上面每一份裁判全文（長的分段讀，不可只讀開頭）。
+3. 寫出 data_src/{case}_story.json（UTF-8 JSON），結構與範例相同：
+   - title：「<案名>（<法院簡稱><案號>）始末及現階段案件進度」
+   - quick：one（一句話案情＋最新結果）、now（現況：最新裁判、是否確定、上級審是否繫屬中；未公開的就說「尚無公開裁判，進度依現有資料無從確認」）、q、keys（3–6 個關鍵數字：請求金額、刑度、罰金、日期…）、people（每位當事人：name、role（身分＋代理人／辯護人）、result（各審結果）、q）
+   - facts：基本事實 3–7 段（h、p、q）
+   - instances：歷審索引＋各審級 IRAC。每個審級（或同性質一批裁定）一筆：lv（一審／二審／三審／抗告／羈押裁定／法院程序…）、head、title、date、jids（只放這一筆用到的裁判）、what、irac（每個爭點一筆：i「爭點：…？」、r「規則：條文／解釋／判例」、a「涵攝：…」、c「結論：…」、q）、result、rq。每個審級的引句只能引自己 jids 裡的裁判。所有公開「判決」都要出現在某筆 instances 的 jids。上級審已繫屬但未公開者，可加一筆 jids 為空、irac 為空、what 說明「尚無公開裁判」。
+   - sections：完整敘述（一、事件起源／二、當事人與相關人／三、雙方主張或犯罪經過（法院認定）／四、主要爭點與法院判斷／五、判決結果／六、現階段案件進度），每個 item 都要有 q。
+   - chart：關係板。lanes（2–4 個陣營，如「原告方／被告方／查證資料／法院」或「行賄端／收賄端／…」）、boxes（id、lane（整數索引）、row、可選 x 0.5 表同列右側、lines[0]=名稱（被告寫「被告 某某」，原告寫「原告 某某」）、node＝人名或實體名（照片與人物卡用它對應）、kind：person／org／gov／account／doc／place、被告 def:true；可用 parent 把人放進機構框）、links（from、to、t 短標籤；依時間先後編號 n=1,2,3… 連續；主張而未經法院認定的用 dash:true；沒有編號的線＝身分關係）、notes（每個 n 一則：n、date、text、q）。步驟顏色由文字自動判斷（金流／指揮控制／起訴判決／主線），t 與 text 用具體動詞與金額。
+   - timeline：依階段分組 [{{t, items:[{{d, text, q}}]}}]，日期用民國 yyy.mm.dd。
+   - photos：見下方照片規則；沒有就給 {{}}。
+   - 若案件跨國（例如被告或金流在國外），boxes 可加 geo（國名），並在最上層加 "crossborder": true；國內案件不要加。
+4. 每寫完一輪就執行：python3 build/curate.py check {case}
+   它會列出所有問題（結構缺漏、引句對不上原文、審級引錯裁判）。全部修到「通過 ✅」才算完成。
+
+## 引句（q、rq）鐵則
+- 必須是裁判原文中「連續、逐字」的一段（10–60 字為宜），直接從原文複製，不可改字、不可省略中間、不可合併兩處。原文的全形空白可以省略，其餘照抄。
+- 引句要能支持該段的內容；p、text、i/r/a/c 用你自己的話（繁體中文、法律用語、精簡），但每一句事實都必須來自原文。
+
+## 絕不捏造
+- 原文沒有的事實不寫：不補背景、不猜動機、不猜上訴人是誰、不猜結果。原文沒載的就寫「判決未載」「依現有資料無從確認」。
+- 你自己的觀察或推論一律以「（本文分析）」開頭標示，且要能從原文直接看出（例如兩個日期的先後）。
+- 不要用網路搜尋案情內容；案情只能來自上列裁判全文。
+
+## 照片規則（人物卡相框）
+- 只用官方來源且授權明確可再利用者：
+  · 立法委員：執行 python3 build/curate.py ly <姓名>，會給你照片網址、credit、lic（立法院網站資料開放宣告）。
+  · 總統府 Flickr（CC BY 2.0）、各級政府網站且其「網站資料開放宣告」明載無償、得再授權者（例：臺北市政府、臺中市政府）：要用 WebFetch 打開該機關的開放宣告頁確認後才可用，lic 寫明宣告內容與網址。
+  · 美國聯邦政府文件／新聞稿照片：說明 17 U.S.C. §105 與照片來源。
+  · 新聞媒體、維基百科、社群網站、私人網站的照片一律不可用。
+- 下載：python3 build/curate.py photo <圖片網址> <英文小寫-slug>（例 fu-kun-chi），然後用 Read 打開 docs/img/people/<slug>.jpg 確認是本人正臉、裁切合理。
+- photos 的 key 必須等於該人 chart.boxes 的 node；內容 {{src:"img/people/<slug>.jpg", credit, url, lic}}。
+- 一般民眾、非公眾人物、找不到授權明確官方照片者：不要放照片（App 會用姓氏字卡）。
+{('## 這個案件之前已整理過，現在有新裁判\n現有版本：data_src/' + case + '_story.json。請保留仍正確的內容，加入新裁判（新的 instances、timeline、notes、quick.now／people.result 更新），全部重新檢查。') if old else ''}
+{('## 上一輪的檢查問題（請修正）\n' + chr(10).join('- ' + p for p in problems[:60])) if problems else ''}
+
+## 限制
+- 只能寫 data_src/{case}_story.json 與 docs/img/people/ 下的照片；不要改其他檔案、不要執行 git、不要讀取或輸出任何金鑰檔（~/Library/Kaoshi、_private/gas）。
+- 全部完成、check 通過後，最後一行輸出：CURATED {case}
+"""
+
+def run_claude(case, meta, docs, old, problems, timeout_s):
+    cl = find_claude()
+    if not cl: raise RuntimeError('找不到 claude 執行檔')
+    pr = prompt(case, meta, docs, old, problems)
+    open(os.path.join(WORK, f'{case}.prompt.txt'), 'w').write(pr)
+    tools = ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'WebFetch',
+             'Bash(python3 build/curate.py check:*)', 'Bash(python3 build/curate.py photo:*)', 'Bash(python3 build/curate.py ly:*)']
+    cmd = [cl, '-p', pr, '--output-format', 'json', '--permission-mode', 'acceptEdits', '--allowedTools', *tools,
+           '--disallowedTools', 'Bash(git:*)', 'WebSearch']
+    log(case, '啟動 Claude Code：', os.path.basename(os.path.dirname(os.path.dirname(cl))) or cl)
+    r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=timeout_s, stdin=subprocess.DEVNULL)
+    open(os.path.join(WORK, f'{case}.claude.json'), 'w').write(r.stdout[-200000:] + '\n--stderr--\n' + r.stderr[-20000:])
+    try: j = json.loads(r.stdout); res = j.get('result', ''); log(case, 'Claude 結束：', j.get('subtype'), 'turns', j.get('num_turns'), 'cost', j.get('total_cost_usd'))
+    except Exception: res = r.stdout[-500:]; log(case, 'Claude 輸出非 JSON', r.returncode, r.stderr[-300:])
+    return res
+
+def git_sync():
+    sh(['git', 'checkout', '--', 'docs/data', 'data_src'], check=False)
+    r = sh(['git', 'pull', '-q', '--rebase', '--autostash', '-X', 'theirs'], check=False, timeout=180)
+    if r.returncode: sh(['git', 'rebase', '--abort'], check=False); raise RuntimeError('git pull 失敗：' + r.stderr[-300:])
+    sh(['python3', 'build/enc.py', '--dec'])
+
+def publish(case, st):
+    sh(['python3', 'build/parse.py', case])
+    sh(['python3', 'build/enc.py'])
+    files = [f'data_src/{case}_story.json.enc', f'data_src/{case}_story.json.enc.sha', f'docs/data/{case}.enc', f'docs/data/{case}.enc.sha', f'docs/data/{case}_text.enc', f'docs/data/{case}_text.enc.sha']
+    files += ['docs/' + p['src'] for p in (st.get('photos') or {}).values()]
+    sh(['git', 'add', '--', *[f for f in files if os.path.exists(os.path.join(ROOT, f))]])
+    if sh(['git', 'diff', '--cached', '--quiet'], check=False).returncode == 0: log(case, '沒有變化'); return False
+    sh(['git', 'commit', '-q', '-m', f'深度整理（本機 Claude Code）：{case}\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>'])
+    sh(['git', 'checkout', '--', 'docs/data', 'data_src'], check=False)
+    for i in range(4):
+        r = sh(['git', 'pull', '-q', '--rebase', '--autostash', '-X', 'theirs'], check=False, timeout=180)
+        if r.returncode == 0 and sh(['git', 'push', '-q'], check=False, timeout=180).returncode == 0: return True
+        sh(['git', 'rebase', '--abort'], check=False); time.sleep(10 * (i + 1))
+    raise RuntimeError('git push 失敗')
+
+def plan(S):
+    cases = json.load(open(os.path.join(ROOT, 'data_src', 'cases.json')))
+    out = []
+    for c in cases:
+        if not c.get('user'): continue   # 旗艦案例（c1–c4）人工整理，不動
+        i = c['id']
+        if not os.path.exists(os.path.join(ROOT, 'docs', 'data', i + '.enc')): continue   # 快速版還沒發布：等雲端先做完
+        s = S.setdefault(i, {})
+        if time.time() < s.get('next', 0): continue
+        # 原文：本機沒有或超過 6 小時沒抓 → 抓一次（新裁判也由此發現）
+        if time.time() - s.get('fetched', 0) > 6 * 3600 or not os.path.isdir(os.path.join(ROOT, 'raw', i)):
+            if c.get('type') == 'us': sh(['python3', 'build/fetch_cl.py', i], check=False, timeout=1200)
+            else: sh(['python3', 'build/fetch_tw.py', i, c['main']], check=False, timeout=1200)
+            s['fetched'] = time.time()
+        docs = load_docs(i)
+        if not docs: continue
+        have = [z['jid'] for z in docs]
+        sp = story_path(i); old = os.path.exists(sp)
+        done = (json.load(open(sp)).get('curated') or {}).get('jids', []) if old else []
+        if old and not done: done = have   # 手工整理的版本（沒有標記）：視為已涵蓋現有裁判
+        if old and set(have) <= set(done): continue
+        out.append((c, docs, old))
+    return out
+
+def run():
+    lk = open(os.path.join(WORK, '.lock'), 'w')
+    try: fcntl.flock(lk, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError: log('另一個整理正在執行，略過'); return
+    try: urllib.request.urlopen('https://api.github.com', timeout=15)
+    except Exception: log('沒有網路，略過'); return
+    git_sync()
+    sh(['python3', 'build/gas_merge.py'])
+    S = sstate(); todo = plan(S); save_state(S)
+    if not todo: log('沒有待深度整理的案件'); return
+    names = {c['id']: c.get('name', '') for c in gas({'a': 'list'}).get('cases', [])}
+    for c, docs, old in todo:
+        i = c['id']; s = S.setdefault(i, {}); n = eta_min(docs)
+        meta = {'name': names.get(i, ''), 'main': c.get('main', ''), 'type': c.get('type')}
+        try: meta['hidden'] = [h['desc'] for h in json.load(open(os.path.join(ROOT, 'raw', i, '_index.json')))['his'] if not h.get('jid')]
+        except Exception: pass
+        prog(i, 'cur', f'深度整理中（約 {n} 分鐘）：正在逐字閱讀 {len(docs)} 份裁判全文，整理速覽、各審 IRAC、關係板與時間軸')
+        sp = story_path(i); backup = open(sp).read() if old else None
+        t0 = time.time(); problems = []
+        try:
+            for attempt in range(3):
+                run_claude(i, meta, docs, old, problems, timeout_s=max(1800, n * 60 * 3))
+                problems = check(i, quiet=True)
+                log(i, f'第 {attempt + 1} 輪檢查：', '通過' if not problems else f'{len(problems)} 項問題 {problems[:3]}')
+                if not problems: break
+                old = True   # 下一輪在現有檔案上修
+                prog(i, 'cur', f'深度整理中（約 {max(3, n // 2)} 分鐘）：校對引句與結構（第 {attempt + 2} 輪）')
+            if problems: raise RuntimeError(f'三輪後仍有 {len(problems)} 項問題：{problems[:3]}')
+            st = json.load(open(sp, encoding='utf-8'))
+            st['curated'] = {'at': datetime.datetime.now().strftime('%Y-%m-%d %H:%M'), 'by': 'Claude Code（本機）', 'jids': [z['jid'] for z in docs]}
+            json.dump(st, open(sp, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+            prog(i, 'cur', '深度整理完成，正在加密並發布（約 1–2 分鐘）')
+            publish(i, st)
+            s.update(fails=0, next=0, ok=time.time())
+            prog(i, 'cdone', f'深度整理完成（{round((time.time() - t0) / 60)} 分鐘），重新打開案件即可看到完整版')
+        except Exception as e:
+            log(i, '失敗：', e)
+            if backup is not None: open(sp, 'w').write(backup)
+            elif os.path.exists(sp): os.rename(sp, os.path.join(WORK, f'{i}_story.failed.json'))
+            f = s.get('fails', 0) + 1; s.update(fails=f, next=time.time() + min(6 * 3600, 600 * 2 ** f), err=str(e)[:300])
+            prog(i, 'cerr', f'深度整理這次沒完成，{min(360, 10 * 2 ** f)} 分鐘內自動重試；目前先顯示自動摘錄')
+        finally:
+            save_state(S)
+            sh(['git', 'checkout', '--', 'docs/data', 'data_src'], check=False)
+
+if __name__ == '__main__':
+    a = sys.argv[1:] or ['run']
+    if a[0] == 'check': sys.exit(1 if check(a[1]) else 0)
+    elif a[0] == 'photo': photo(a[1], a[2])
+    elif a[0] == 'ly': ly(' '.join(a[1:]))
+    elif a[0] == 'run': run()
+    else: print(__doc__)

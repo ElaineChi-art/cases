@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.json">
 <title>案件追蹤</title>
 <script>try{const t=JSON.parse(localStorage.getItem('ca_theme')||'"dark"');if(t==='paper')document.documentElement.dataset.theme='paper'}catch(e){}</script>
-<link rel="stylesheet" href="app.css?v=15">
+<link rel="stylesheet" href="app.css?v=16">
 </head>
 <body>
 <div id="app"><div style="padding:150px 20px;text-align:center;color:#6d798b;font-size:14px">載入案卷中…</div></div>
@@ -21,8 +21,8 @@
 <div class="toast" id="toast"></div>
 <script src="/apps/unlock.js?v=2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
-<script src="app.js?v=15"></script>
-<script src="board.js?v=15"></script>
+<script src="app.js?v=16"></script>
+<script src="board.js?v=16"></script>
 <script src="geomap.js?v=13"></script>
 <script>render();
 if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update());let rl=0;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!rl&&!sessionStorage.getItem('swrl')){rl=1;sessionStorage.setItem('swrl',1);location.reload()}})}</script>

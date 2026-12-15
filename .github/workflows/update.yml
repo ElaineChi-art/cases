@@ -30,7 +30,7 @@ jobs:
           GAS_URL: ${{ secrets.GAS_URL }}
           GAS_TOKEN: ${{ secrets.GAS_TOKEN }}
         run: python3 build/gas_merge.py
-      - name: 抓新裁判
+      - name: 抓新裁判與官方新聞稿
         run: |
           python3 -c "
           import json,subprocess
@@ -40,6 +40,7 @@ jobs:
                   subprocess.run(['python3','build/fetch_cl.py',c['id']],check=False)
               else:
                   subprocess.run(['python3','build/fetch_tw.py',c['id'],c['main']],check=False)
+                  subprocess.run(['timeout','600','python3','build/fetch_news.py',c['id']],check=False)
           "
       - name: 整理＋加密
         env:

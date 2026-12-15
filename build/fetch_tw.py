@@ -48,6 +48,14 @@ if __name__ == '__main__':
     HTMLD = os.path.join(d, 'html'); os.makedirs(HTMLD, exist_ok=True)
     his = history(main)
     if not any(h['jid'] == main for h in his): his.append({'desc': '本案主判決', 'jid': main, 'red': 1})
+    # 上級審的歷審清單有時比主判決的新（例如上訴後才出現的裁定）：再用最高審級最新一份判決查一次，合併
+    lv = lambda j: 3 if j.startswith(('TPS', 'TPA')) else 2 if j[2] == 'H' else 1
+    top = sorted([h['jid'] for h in his if h['jid'] and lv(h['jid']) > lv(main)], key=lambda j: (lv(j), j.split(',')[4]))
+    if top:
+        try:
+            seen = {h['jid'] or h['desc'] for h in his}
+            his += [h for h in history(top[-1]) if (h['jid'] or h['desc']) not in seen]
+        except Exception as e: print('上級審歷審清單暫時讀不到', e)
     json.dump({'case': case, 'main': main, 'his': his, 'checked': time.strftime('%Y-%m-%d %H:%M')}, open(os.path.join(d, '_index.json'), 'w'), ensure_ascii=False, indent=1)
     new = 0; ids = [h['jid'] for h in his if h['jid']]
     for j in ids:

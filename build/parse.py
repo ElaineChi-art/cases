@@ -108,6 +108,7 @@ def build(case):
         out['graph'] = g; out['graph_dropped'] = len(bad)
         if bad: print('引句對不上、已剔除：', len(bad), bad[:5])
     attach_story(out, case, docs, idx['main'])
+    autofill(out, case)
     os.makedirs(os.path.join(ROOT, 'docs', 'data'), exist_ok=True)
     texts = {z['jid']: z.pop('text') for z in docs}
     json.dump(out, open(os.path.join(ROOT, 'docs', 'data', f'{case}.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
@@ -166,10 +167,46 @@ def build_us(case):
         ids = {n['id'] for n in g['nodes']}; g['edges'] = [e for e in g['edges'] if e['from'] in ids and e['to'] in ids]
         out['graph'] = g; out['graph_dropped'] = bad
     attach_story(out, case, docs, 'indictment')
+    autofill(out, case)
     texts = {z['jid']: z.pop('text') for z in docs}
     json.dump(out, open(os.path.join(ROOT, 'docs', 'data', f'{case}.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
     json.dump(texts, open(os.path.join(ROOT, 'docs', 'data', f'{case}_text.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
     print(case, '文件', len(docs), '圖', len(out.get('graph', {}).get('edges', [])) if 'graph' in out else '-')
+
+def autofill(out, case):
+    """每天自動補上的部分（不經人工整理，只搬原文欄位）：
+    newer＝人工摘要整理之後才出現的新裁判／文件；latest＝最新一份；news＝官方新聞稿（去重、新到舊）。"""
+    docs = out['docs']
+    refs = set()
+    def walk(o):
+        if isinstance(o, dict):
+            for k, v in o.items():
+                if k.endswith('jid') and isinstance(v, str): refs.add(v)
+                else: walk(v)
+        elif isinstance(o, list):
+            for v in o: walk(v)
+    walk(out.get('story') or {}); walk(out.get('graph') or {})
+    d8 = {z['jid']: z['d8'] for z in docs}
+    asof = max([d8[j] for j in refs if j in d8] or [''])
+    ex = lambda z: re.sub(r'\s+', ' ', z.get('main') or '')[:220]
+    row = lambda z: {'jid': z['jid'], 'date': z['date'], 'd8': z['d8'], 'court': z['court'], 'no': z['no'], 'kind': z['kind'], 'cause': z.get('cause', ''), 'lv': z['lv'], 'ex': ex(z)}
+    newer = [row(z) for z in sorted(docs, key=lambda z: z['d8'], reverse=True) if asof and z['d8'] > asof]
+    latest = max(docs, key=lambda z: (z['d8'], z['lv'])) if docs else None
+    judg = [z for z in docs if z['kind'] == '判決' or z['kind'] in ('陪審團裁決',)]
+    lj = max(judg, key=lambda z: (z['lv'], z['d8'])) if judg else None
+    out['auto'] = {'asof': asof, 'newer': newer[:30], 'latest': row(latest) if latest else None, 'judg': row(lj) if lj else None}
+    news = []
+    nf = os.path.join(ROOT, 'raw', case, '_news.json')
+    if os.path.exists(nf): news += json.load(open(nf, encoding='utf-8'))
+    for z in docs:
+        if z.get('kind') == '新聞稿': news.append({'src': '美國司法部', 'title': z['no'], 'date': z['date'], 'url': z['url']})
+    seen = set(); uniq = []
+    for x in sorted(news, key=lambda x: x['date'], reverse=True):
+        k = x['url'].split('?')[0].rstrip('/')
+        t = (x['date'], re.sub(r'\W+', '', x['title']).lower())
+        if k in seen or t in seen: continue
+        seen.add(k); seen.add(t); uniq.append(x)
+    out['news'] = uniq[:60]
 
 def attach_story(out, case, docs, main):
     """案件摘要＋檢調式關係圖（data_src/<case>_story.json）：每個帶 q 的項目都要逐字對上原文，對不上的整項剔除。"""

@@ -86,6 +86,13 @@
   /* ---------- 3D 地球 ---------- */
   const unwrap = cs => { const o = [cs[0].slice()]; for (let i = 1; i < cs.length; i++) { let [x, y] = cs[i]; const px = o[i - 1][0]; while (x - px > 180) x -= 360; while (x - px < -180) x += 360; o.push([x, y]) } return o };
   const arc = (a, b) => { const f = d3.geoInterpolate(a, b); return unwrap(d3.range(0, 1.0001, 1 / 80).map(t => f(t))) };
+  const near = (x, c) => { while (x - c > 180) x -= 360; while (x - c < -180) x += 360; return x };
+  // 平面圖用：兩端點拉到同一個經度範圍，畫向北微彎的弧線（左右方向清楚）
+  const flatArc = (a, b, c) => { const p0 = [near(a[0], c), a[1]], p1 = [near(b[0], c), b[1]], dx = p1[0] - p0[0], dy = p1[1] - p0[1], L = Math.hypot(dx, dy) || 1;
+    let nx = -dy / L, ny = dx / L; if (ny < 0) { nx = -nx; ny = -ny }
+    const k = L * .18, q = [(p0[0] + p1[0]) / 2 + nx * k, (p0[1] + p1[1]) / 2 + ny * k];
+    return d3.range(0, 1.0001, 1 / 60).map(t => [(1 - t) * (1 - t) * p0[0] + 2 * (1 - t) * t * q[0] + t * t * p1[0], Math.min(84, (1 - t) * (1 - t) * p0[1] + 2 * (1 - t) * t * q[1] + t * t * p1[1])]) };
+  const spread = cs => { const P = [...new Set(cs)].map(c => GEO[c]); let m = 0; for (const a of P) for (const b of P) m = Math.max(m, d3.geoDistance(a, b)); return m };
   async function gl(d, G, wrap) {
     const V = '5.6.0';
     await loadCSS(`https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/${V}/maplibre-gl.min.css`);
@@ -97,19 +104,22 @@
       for (let i = 1; i < xs.length; i++) if (xs[i] - xs[i - 1] > gap) { gap = xs[i] - xs[i - 1]; cut = xs[i] }
       const b = new maplibregl.LngLatBounds(); P.forEach(([x, y]) => b.extend([cut != null && x >= cut ? x - 360 : x, y])); return b };
     const first = G.steps[0], fc = first.legs.flatMap(x => [x.a, x.b]).filter(Boolean);
-    const pad = { top: 60, bottom: 50, left: 40, right: 40 };
+    const pad = { top: 80, bottom: 90, left: 60, right: 110 };
     const opts = { container: box, style: `https://tiles.openfreemap.org/styles/${paper ? 'positron' : 'dark'}`, attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false, touchPitch: false, fadeDuration: 0 };
     Object.assign(opts, { center: GEO[fc[0]], zoom: 1.6 });
     const map = new maplibregl.Map(opts); map.touchZoomRotate.disableRotation();
     await new Promise((ok, no) => { const t = setTimeout(() => no(new Error('timeout')), 15000); map.once('load', () => { clearTimeout(t); ok() }); map.once('error', e => { if (!map.loaded()) { clearTimeout(t); no(e.error || e) } }) });
-    try { map.setProjection({ type: 'globe' }) } catch (e) { }
-    const camFor = cs => { cs = [...new Set(cs)]; const P = cs.map(c => GEO[c]); if (P.length === 1) return { center: P[0], zoom: 4, bearing: 0 };
+    let FLAT = false, CX = 0;
+    const proj = cs => { const f = spread(cs) > 1.05; if (f !== FLAT || firstProj) { try { map.setProjection({ type: f ? 'mercator' : 'globe' }) } catch (e) { } } FLAT = f; firstProj = false };
+    let firstProj = true;
+    const ARC = (a, b) => FLAT ? flatArc(GEO[a], GEO[b], CX) : arc(GEO[a], GEO[b]);
+    const camFor = cs => { cs = [...new Set(cs)]; const P = cs.map(c => GEO[c]); if (P.length === 1) { const big = { '美國': 2.4, '中國': 2.6 }[cs[0]]; return { center: P[0], zoom: big || 3.4, bearing: 0 } }
       const mid = P.length === 2 ? d3.geoInterpolate(P[0], P[1])(.5) : d3.geoCentroid({ type: 'MultiPoint', coordinates: P });
       const th = Math.max(...P.map(p => d3.geoDistance(mid, p))), W = box.clientWidth || 390;
-      if (th < .3) { const c = map.cameraForBounds(bounds(cs), { padding: pad, maxZoom: 4.2 }); if (c) { c.bearing = 0; return c } }
+      if (th < .3 || FLAT) { const c = map.cameraForBounds(bounds(cs), { padding: pad, maxZoom: 3.6 }); if (c) { c.bearing = 0; c.pitch = 0; CX = c.center.lng != null ? c.center.lng : c.center[0]; return c } }
       const z = Math.log2(Math.max(60, (W / 2 - 92) / 1.2) / Math.sin(Math.min(th, 1.4)) * 2 * Math.PI / 512);
-      return { center: mid, zoom: Math.max(.6, Math.min(4.2, z)), bearing: 0 } };
-    map.jumpTo(camFor(fc));
+      CX = mid[0]; return { center: mid, zoom: Math.max(.6, Math.min(4.2, z)), bearing: 0 } };
+    proj(fc); map.jumpTo(camFor(fc));
     for (const l of map.getStyle().layers) if (l.type === 'symbol') map.setLayoutProperty(l.id, 'visibility', 'none');
     const FC = f => ({ type: 'FeatureCollection', features: f });
     map.addSource('hl', { type: 'geojson', data: FC([]) });
@@ -134,27 +144,33 @@
         map.getSource('dot').setData(FC(t < D ? [] : legs.map(x => ({ type: 'Feature', properties: { c: x.c }, geometry: { type: 'Point', coordinates: x.arc[Math.min(x.arc.length - 1, Math.floor(d3.easeCubicInOut(q) * (x.arc.length - 1)))] } }))));
         raf = requestAnimationFrame(tick) }; raf = requestAnimationFrame(tick) };
     let firstCall = true;
+    // 境內標籤不超出畫面：每次鏡頭停下就左右推回框內
+    const fitPops = () => { const W = box.clientWidth; pops.forEach(m => { const el = m.getElement(), w = el.offsetWidth, px = (m._pos ? m._pos.x : map.project(m.getLngLat()).x), l = px - w / 2; m.setOffset([Math.min(W - 8 - w, Math.max(8, l)) - l, m._dy]) }) };
+    map.on('moveend', fitPops);
     return {
       onCountry(f) { onC = f },
       step(s, prev) {
         cancelAnimationFrame(raf); pops.forEach(p => p.remove()); pops = [];
         const cs = s.legs.flatMap(x => [x.a, x.b]).filter(Boolean);
+        const fst = firstCall && s === G.steps[0]; if (!fst && cs.length) { proj(cs); camera(cs) }
         map.getSource('hl').setData(FC(isoF(cs)));
-        map.getSource('trail').setData(FC(prev.flatMap(p => p.legs.filter(x => x.a && x.b && x.a !== x.b).map(x => ({ type: 'Feature', properties: { c: slColor(x.l.sl) }, geometry: { type: 'LineString', coordinates: arc(GEO[x.a], GEO[x.b]) } })))));
+        map.getSource('trail').setData(FC(prev.flatMap(p => p.legs.filter(x => x.a && x.b && x.a !== x.b).map(x => ({ type: 'Feature', properties: { c: slColor(x.l.sl) }, geometry: { type: 'LineString', coordinates: ARC(x.a, x.b) } })))));
         map.getSource('now').setData(FC([])); map.getSource('dot').setData(FC([]));
         for (const c of G.used) { MK[c].classList.toggle('on', cs.includes(c)); MK[c].classList.toggle('dim', !cs.includes(c)) }
-        const legs = s.legs.filter(x => x.a && x.b && x.a !== x.b).map(x => ({ ...x, c: slColor(x.l.sl), arc: arc(GEO[x.a], GEO[x.b]) }));
+        const legs = s.legs.filter(x => x.a && x.b && x.a !== x.b).map(x => ({ ...x, c: slColor(x.l.sl), arc: ARC(x.a, x.b) }));
         if (legs.length) animate(legs);
-        s.legs.filter(x => !(x.a && x.b && x.a !== x.b) && (x.a || x.b)).forEach((x, k) => { const c = x.a || x.b, el = document.createElement('div'); el.className = 'dl'; el.style.borderColor = el.style.color = slColor(x.l.sl);
-          el.textContent = `${c}境內：${short(x.fa, 8)} → ${short(x.fb, 8)}`; pops.push(new maplibregl.Marker({ element: el, anchor: 'top', offset: [0, 16 + k * 30] }).setLngLat(GEO[c]).addTo(map)) });
-        if (!(firstCall && s === G.steps[0])) camera(cs); firstCall = false;
+        const dom = s.legs.filter(x => !(x.a && x.b && x.a !== x.b) && (x.a || x.b));
+        dom.forEach((x, k) => { const c = x.a || x.b, el = document.createElement('div'); el.className = 'dl'; el.style.borderColor = el.style.color = slColor(x.l.sl);
+          el.textContent = `${c}境內：${short(x.fa, 8)} → ${short(x.fb, 8)}`; const m = new maplibregl.Marker({ element: el, anchor: 'top', offset: [0, 16 + k * 30] }).setLngLat(GEO[c]).addTo(map); m._dy = 16 + k * 30; pops.push(m) });
+        fitPops();
+        firstCall = false;
       },
       all(steps) {
         cancelAnimationFrame(raf); pops.forEach(p => p.remove()); pops = [];
+        proj(G.used); camera(G.used);
         map.getSource('now').setData(FC([])); map.getSource('dot').setData(FC([])); map.getSource('hl').setData(FC(isoF(G.used)));
-        map.getSource('trail').setData(FC(steps.flatMap(p => p.legs.filter(x => x.a && x.b && x.a !== x.b).map(x => ({ type: 'Feature', properties: { c: slColor(x.l.sl) }, geometry: { type: 'LineString', coordinates: arc(GEO[x.a], GEO[x.b]) } })))));
+        map.getSource('trail').setData(FC(steps.flatMap(p => p.legs.filter(x => x.a && x.b && x.a !== x.b).map(x => ({ type: 'Feature', properties: { c: slColor(x.l.sl) }, geometry: { type: 'LineString', coordinates: ARC(x.a, x.b) } })))));
         for (const c of G.used) { MK[c].classList.remove('on', 'dim') }
-        camera(G.used);
       },
     };
   }

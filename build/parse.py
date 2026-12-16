@@ -324,7 +324,7 @@ def build(case):
             if k > 0: t = t[:k]
         p = x['jid'].split(',')
         code = p[0]; t80 = re.sub(r'\s+', '', t[:120]); kind = '判決' if '判決' in t80 else '裁定' if '裁定' in t80 else ''
-        main = re.search(r'主\s*文(.*?)(?:事\s*實|理\s*由|事實及理由)', t[:20000], re.S)
+        main = (re.search(r'主\s*文(.*?)(?:[。\s]\s*(?:犯\s*罪\s*)?(?:事\s*實|理\s*由)(?=[\s一壹及、]))', t[:20000], re.S) or re.search(r'主\s*文(.*?)(?:事\s*實|理\s*由)', t[:20000], re.S))
         mh = re.search(r'主[\s\u3000\xa0]*文', t[:8000]); head = t[:mh.start()] if mh else t[:1500]
         docs.append({'jid': x['jid'], 'court': COURT.get(code[:3]) or court_of(t, code), 'lv': LEVEL(code), 'no': f'{p[1]}年度{p[2]}字第{p[3]}號', 'kind': kind,
                      'date': roc(p[4]), 'd8': p[4], 'cause': x.get('cause', ''), 'main': (main.group(1).strip() if main else '')[:3000],

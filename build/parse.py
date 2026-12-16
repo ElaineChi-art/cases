@@ -418,13 +418,14 @@ def build_us(case):
                      'main': (t or c.get('snip', ''))[:400] or '法院系統有這筆紀錄，但全文尚未公開到 RECAP 免費資料庫（要在 PACER 付費才能看）。', 'parties': [], 'laws': [],
                      'url': c.get('pdf') or c['url'], 'att': [], 'text': t or c.get('snip', ''), 'src': 'CourtListener（Free Law Project）'})
     docs.sort(key=lambda z: (z['d8'], z['kind'] != '起訴書（取代起訴書）'))
-    out = {'case': case, 'type': 'us', 'main': 'indictment', 'checked': idx.get('checked') or idx.get('cl_checked'), 'built': datetime.datetime.now().strftime('%Y-%m-%d %H:%M'), 'docs': docs, 'hidden': []}
+    mj = 'indictment' if any(z['jid'] == 'indictment' for z in docs) else next((z['jid'] for z in docs if '起訴書' in z['kind'] and z.get('text')), None) or next((z['jid'] for z in docs[::-1] if z.get('text')), docs[0]['jid'] if docs else '')      # 使用者新增的案件不一定有起訴書全文
+    out = {'case': case, 'type': 'us', 'main': mj, 'checked': idx.get('checked') or idx.get('cl_checked'), 'built': datetime.datetime.now().strftime('%Y-%m-%d %H:%M'), 'docs': docs, 'hidden': []}
     src = os.path.join(ROOT, 'data_src', f'{case}_main.json')
     if os.path.exists(src):
-        g = json.load(open(src)); bad = len(verify(g, docs, 'indictment'))
+        g = json.load(open(src)); bad = len(verify(g, docs, mj))
         ids = {n['id'] for n in g['nodes']}; g['edges'] = [e for e in g['edges'] if e['from'] in ids and e['to'] in ids]
         out['graph'] = g; out['graph_dropped'] = bad
-    attach_story(out, case, docs, 'indictment')
+    attach_story(out, case, docs, mj)
     autofill(out, case)
     texts = {z['jid']: z.pop('text') for z in docs}
     json.dump(out, open(os.path.join(ROOT, 'docs', 'data', f'{case}.json'), 'w'), ensure_ascii=False, separators=(',', ':'))

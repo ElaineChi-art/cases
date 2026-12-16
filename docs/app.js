@@ -102,7 +102,7 @@ function status(d) {
     const ind = docs.some(x => /起訴書/.test(x.kind)), jd = docs.some(x => /^(判決|陪審團裁決)$/.test(x.kind));
     const sen = docs.some(x => x.kind === '量刑相關');
     const label = jd ? '已有判決／裁決' : sen ? '有被告進入量刑程序' : ind ? '已起訴・審理中' : '審理中';
-    return { label, c: jd ? '--acc' : '--s-main', rail: [['調查', 'd'], ['起訴', ind ? 'd' : 'c'], ['地區法院', jd ? 'd' : ind ? 'c' : ''], ['上訴', '']] };
+    return { label, c: jd ? '--acc' : '--s-main', rail: [['調查', 'd'], ['起訴', ind || sen ? 'd' : 'c'], ['地區法院', jd ? 'd' : ind || sen ? 'c' : ''], ['上訴', '']] };
   }
   let label, at;
   const last = n => lv(n).filter(x => x.kind === '判決').sort((a, b) => b.d8 > a.d8 ? 1 : -1)[0], s3 = last(3), re2 = s3 && /撤銷[^。]*發[回交]/.test(s3.main || '') ? last(2) : null;
@@ -238,7 +238,7 @@ TAB.sum = async (d, id, c) => {
   const L = au.latest, J = au.judg, main = d.docs.find(x => x.jid === d.main) || d.docs[0] || {};
   let h = `<div class="panel" style="margin-top:14px;--st:var(${s.c})"><div class="ph">現況<span class="r mono" style="color:var(--ink3);font-weight:500">${esc((d.checked || '').slice(0, 16))} 檢查</span></div>
     <div class="now"><span class="dot"></span><div style="flex:1;min-width:0"><div class="st">${esc(s.label)}</div>
-    ${L ? `<div class="d">最新文件：<span class="mono">${esc(L.date)}</span>　${esc(L.court)} ${esc(L.no)} ${esc(L.kind)}${L.cause ? '（' + esc(L.cause) + '）' : ''}</div>` : ''}</div></div>
+    ${L ? `<div class="d">最新文件：<span class="mono">${esc(L.date)}</span>　${esc(L.court)} ${esc(L.no)} ${esc(L.kind)}${L.cause ? '（' + esc(us && L.cause.length > 70 ? L.cause.split(/\. |\(/)[0].slice(0, 90) : L.cause) + '）' : ''}</div>` : ''}</div></div>
     ${railHTML(s)}<div style="height:14px"></div>
     ${J && J.ex ? `<div class="small muted" style="margin-top:4px">${us ? '' : '最近一份判決主文摘錄'}（${esc(J.court)} ${esc(J.date)}）</div><div class="ex">${esc(J.ex)}${J.ex.length >= 220 ? '…' : ''} <button class="ref" data-doc="${esc(J.jid)}">全文</button></div>` : ''}
     ${Q && Q.now ? `<div class="small muted" style="margin-top:12px">整理摘要時的現況${au.asof ? `（依 ${esc(us ? au.asof.slice(0, 4) : String(+au.asof.slice(0, 4) - 1911))}.${esc(au.asof.slice(4, 6))}.${esc(au.asof.slice(6))} 以前的${us ? '文件' : '裁判'}）` : ''}</div><div style="font-size:14.5px;line-height:1.7;margin-top:4px">${esc(Q.now)}${refQ(Q, 'q')}</div>` : ''}

@@ -69,7 +69,6 @@ def story_path(case): return os.path.join(ROOT, 'data_src', f'{case}_story.json'
 # ── 版面與用字（每件案件一致、一般人看得懂） ──
 SKIPK = {'q', 'rq', 'jid', 'jids', 'src', 'url', 'lic', 'credit', 'id', 'node', 'from', 'to', 'kind', 'geo', 'curated', 'photos', 'figs', 'legend', 'aka', 'aka_src'}
 STK = ['最新進度', '是否上訴', '誰上訴', '接下來']; STK_US = ['最新進度', '被告狀況', '是否上訴', '接下來']
-HEAD = ['事件起源', '當事人與相關人', ('雙方主張', '犯罪經過'), '主要爭點與法院判斷', '判決結果', '現階段案件進度']
 def style(st, us=False):
     P = []
     def walk(o, p=''):
@@ -95,10 +94,13 @@ def style(st, us=False):
     for p in Q.get('people') or []:
         if re.search(r'代理人[^人]{1,4}律師|律師、', p.get('role') or ''): P.append(f'quick.people（{p.get("name")}）：律師與代理人放 counsel，不要放 role')
         if p.get('result') and not us and not re.match(r'^(([一二三]|更[一二三四]|上訴|再|兩)審|一、二審|抗告|尚無|還沒有|\d{2,3}\.\d\d\.\d\d)', p['result']): P.append(f'quick.people（{p.get("name")}）.result 開頭要寫審級，例：「一審：…。二審：…。」')
-    if not us:
-        hs = [re.sub(r'^[一二三四五六七八]、', '', s.get('h') or '') for s in st.get('sections') or []]
-        bad = len(hs) != 6 or any(not any(hs[i].startswith(w) for w in (h if isinstance(h, tuple) else (h,))) for i, h in enumerate(HEAD))
-        if bad: P.append(f'sections 標題要固定六段：{HEAD}')
+    S = st.get('sections') or []
+    if not 5 <= len(S) <= 9: P.append('sections 要 5–8 節，依時間先後敘述')
+    for i, s in enumerate(S):
+        if not s.get('intro'): P.append(f'sections[{i}]「{s.get("h")}」缺 intro（引言）')
+        for j, x in enumerate(s.get('items') or []):
+            if not re.match(r'^（[一二三四五六七八九十]+）', x.get('h') or ''): P.append(f'sections[{i}].items[{j}].h 要以（一）（二）…開頭')
+            lim(x.get('p'), 260, f'sections[{i}].items[{j}].p')
     for l in (st.get('chart') or {}).get('links') or []: lim(l.get('t'), 22, f'chart.links {l.get("from")}到{l.get("to")} 的 t')
     return P
 
@@ -265,14 +267,18 @@ def prompt(case, meta, docs, old, problems):
 
 {extra}
 ## 你要做的事
-1. 先讀範例，學格式與寫法：data_src/udda61a9e_story.json（民事、單一判決）、data_src/u8ff47ac6_story.json 的 quick（多被告的寫法）、data_src/c4_story.json（刑事、多被告、多審級裁定）。注意：範例只學格式，內容一個字都不能搬。
+1. 先讀範例，學格式與寫法：data_src/c2_story.json（輝達案，案情敘述 sections 的標準寫法）、data_src/udda61a9e_story.json（民事、單一判決）、data_src/u8ff47ac6_story.json 的 quick（多被告的寫法）、data_src/c4_story.json（刑事、多被告、多審級裁定）。注意：範例只學格式，內容一個字都不能搬。
 2. 完整讀完上面每一份裁判全文（長的分段讀，不可只讀開頭）。超過 6 萬字的判決：先用 Grep 找出段落標題（主文、事實、理由、本院之判斷、爭點、據上論斷、附表）定位，主文、犯罪事實／兩造主張、爭點與法院判斷段落都要逐段讀完；程序性裁定（羈押、具保、限制出境、調解筆錄等）可只讀主文與理由要旨，同性質的合併成一筆 instances。
 3. 寫出 data_src/{case}_story.json（UTF-8 JSON），結構與範例相同：
    - title：「<案名>（<法院簡稱><案號>）始末及現階段案件進度」
    - quick：one（案情和最新結果，兩三個短句，125 字內）、now（一句話現況，40 字內，例：「已上訴，二審審理中。」）、st（固定四行，陣列 {{k,v}}，k 依序是 最新進度、是否上訴、誰上訴、接下來；美國案件是 最新進度、被告狀況、是否上訴、接下來；每行 v 75 字內）、q、keys（3–6 個：k＝這是什麼、v＝只放一個數字或日期或結果，18 字內、d＝可省略的一句補充，28 字內）、people（每位當事人：name、role（只寫身分，例「被告。簽證會計師」）、counsel（代理人、辯護人、代表人，沒有就省略）、result（「一審：…。二審：…。」）、q。處境完全相同的多名被告，role 與 result 要寫成一模一樣的字，App 會自動合併成一列）
    - facts：基本事實 3–7 段（h、p、q）
    - instances：歷審索引＋各審級 IRAC。每個審級（或同性質一批裁定）一筆：lv（一審／二審／三審／抗告／羈押裁定／法院程序…）、head（這一審的結果，一句話 35 字內，不要重複審級名稱、不要只寫案號；例「黃文烈改判應執行30年、併科罰金5億元」）、title、date、jids（只放這一筆用到的裁判）、what、irac（每個爭點一筆：i「爭點：…？」、r「規則：條文／解釋／判例」、a「涵攝：…」、c「結論：…」、q）、result、rq。每個審級的引句只能引自己 jids 裡的裁判。所有公開「判決」都要出現在某筆 instances 的 jids。上級審已繫屬但未公開者，可加一筆 jids 為空、irac 為空、what 說明「尚無公開裁判」。
-   - sections：完整敘述（一、事件起源／二、當事人與相關人／三、雙方主張或犯罪經過（法院認定）／四、主要爭點與法院判斷／五、判決結果／六、現階段案件進度），每個 item 都要有 q。
+   - sections：完整案情敘述，寫法一律比照四則標準：美國案件看 data_src/c2_story.json（輝達案）、c3_story.json（太子集團），台灣刑事案看 c1_story.json（京華城案）、c4_story.json（台積電案），民事與行政案用輝達案的敘事寫法。動筆前先整份讀完最接近的一則：
+     · 依時間先後把故事從頭講到現在，讀者不看判決也能懂：事件怎麼開始、涉及哪些人、做了什麼、怎麼被發現、怎麼告、各審怎麼判、現在到哪。
+     · 5–8 節，每節有 h（「一、…」，寫這個案件的具體內容，例「三、前案起訴：約25億美元伺服器轉運」，可加期間；不可只寫「雙方主張」「主要爭點」這種空標題）、intro（一兩句引言，點出這節重點並承接前一節）、items。第一節「一、事件起源」，第二節「二、當事人與相關人」，最後一節「現階段案件進度」。
+     · 每節 1–5 點，每點 h 為「（一）…」加具體小標，p 是連貫的完整敘述，60–200 字，一點只講一件事，寫明日期、誰、做了什麼、金額。人名與公司第一次出現時交代身分，之後用同一稱呼。
+     · 主張寫「原告主張」「起訴書指控」，法院認定寫「法院認定」。爭點不要條列法條，寫成「被告辯稱…，法院認為…，因為…」。同一件事不重複講。每個 item 都要有 q。
    - chart：關係板。lanes（2–4 個陣營，如「原告方／被告方／查證資料／法院」或「行賄端／收賄端／…」）、boxes（id、lane（整數索引）、row、可選 x 0.5 表同列右側、lines[0]=名稱（被告寫「被告 某某」，原告寫「原告 某某」）、node＝人名或實體名（照片與人物卡用它對應）、kind：person／org／gov／account／doc／place、被告 def:true；可用 parent 把人放進機構框）、links（from、to、t 短標籤；依時間先後編號 n=1,2,3… 連續；主張而未經法院認定的用 dash:true；沒有編號的線＝身分關係）、notes（每個 n 一則：n、date、text、q）。步驟顏色由文字自動判斷（金流／指揮控制／起訴判決／主線），t 與 text 用具體動詞與金額。
    - timeline：依階段分組 [{{t, items:[{{d, text, q}}]}}]，日期用民國 yyy.mm.dd。
    - photos：見下方照片規則；沒有就給 {{}}。

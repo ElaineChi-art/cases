@@ -176,7 +176,7 @@ A.add = async (a) => {
     const id = ++seq, alive = () => id === seq && cur() === me, no = CS.isNo(v); window.__cs = { q: v, t0: performance.now(), L: [], busy: true };
     if (deep && !auto) { q.blur(); keep(v) }
     P = { run: 1, deep, v, ix: CS.local(v), us: [], tw: [] }; paint(id);
-    const done = () => { P.run--; paint(id) }, st = P, strong = () => st.ix[0] && st.ix[0].s >= 90;
+    const done = () => { P.run--; paint(id) }, st = P, strong = () => st.ix[0] && st.ix[0].s >= 90 && (st.ix[0].c || st.ix[0].mine);
     if (no) { const n = CS.N(v).replace(/[年度字第號]/g, ''); st.ix = (await CS.index(), CS.local(v)).concat([]); const hit = [...new Set(st.ix)].filter(c => c.s > 90); st.ix = hit; paint(id) }
     if (deep && !force && !no) { await Promise.race([CS.index(), new Promise(ok => setTimeout(ok, 1500))]); if (!alive()) return; st.ix = CS.local(v) }
     if ((!deep && (strong() || no)) || (deep && !force && !no && strong())) { st.sure = strong(); return done() }      // 索引已經很確定：不用再等法院；不對可以按「不是這個」
@@ -194,7 +194,7 @@ A.add = async (a) => {
       go1().catch(e => { st.err = e.message; alive() && done() }) }
     done();
   }
-  let tm; q.oninput = () => { clearTimeout(tm); sx.hidden = !q.value; tm = setTimeout(() => { run(false); if (q.value.trim().length > 2) tm = setTimeout(() => { if (cur() === me && !(((P.ix || [])[0] || {}).s >= 90)) run(true, false, true) }, 900) }, 220) };   // 停下來一秒就自動去法院查，不用按搜尋
+  let tm; q.oninput = () => { clearTimeout(tm); sx.hidden = !q.value; tm = setTimeout(() => { run(false); if (q.value.trim().length > 2) tm = setTimeout(() => { if (cur() === me && !(((P.ix || [])[0] || {}).s >= 90 && (P.ix[0].c || P.ix[0].mine))) run(true, false, true) }, 900) }, 220) };   // 停下來一秒就自動去法院查，不用按搜尋
   $('#sf').onsubmit = e => { e.preventDefault(); clearTimeout(tm); run(true) }; sx.onclick = () => { q.value = ''; sx.hidden = true; seq++; shown = ''; intro(); q.focus() };
   function card(c) {
     const im = Object.entries(c.img || {}), who = (c.p || []).filter(p => /被告|^$|受判決/.test(p[0])), lead = who.length ? who : c.p || [], pr = im.sort((a, b) => lead.findIndex(p => p[1] === a[0]) - lead.findIndex(p => p[1] === b[0]))[0] || (c.ph ? ['', { src: c.ph.src, by: c.ph.credit, lic: '', url: c.ph.url }] : null);

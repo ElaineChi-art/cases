@@ -233,7 +233,10 @@ def out():
         if not r: continue
         o = S['uspages'][t]; zh = o.get('ll') or ''
         L.append({'type': 'us', 'id': 'e:' + t, 't': zh or t, 'a': ([t] if zh else []) + [r['name']] + [x for x in (o.get('r') or []) if len(x) < 60][:10], 'd': S['ext'].get(t, '')[:200], 'p': [['', p['name']] for p in r['p']], 'np': len(r['p']), 'y': '', 'st': r['st'], 'court': r['court'], 'no': '', 'main': '', 'dk': [[d['c'], d['t'], d['k'], d['n_'], d['d']] for d in r['dk']], 'nd': sum(d['n_'] for d in r['dk']), 'img': {}, 'u': 'https://en.wikipedia.org/wiki/' + urllib.parse.quote(t.replace(' ', '_')), 'z': len(o['w']) // 1000})
-    for e in L: e.pop('_c', None)
+    for e in L:
+        c = e.pop('_c', None)
+        if c or (c is None and e['type'] == 'us'): e['c'] = 1      # 條目本身就是案件（不是人物或團體）：App 才能直接認定
+        if e['type'] == 'tw': e['p'] = [x for x in e['p'] if E.okname(x[1])]; e['np'] = max(len(e['p']), e['np'] if len(e['p']) >= 8 else 0)
     json.dump({'at': time.strftime('%Y-%m-%d'), 'L': L}, open(os.path.join(ROOT, 'docs', 'data', 'notable.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
     print('索引', len(L), '件；台灣', sum(e['type'] == 'tw' for e in L), '美國', sum(e['type'] == 'us' for e in L), '有照片', sum(bool(e['img']) for e in L), os.path.getsize(os.path.join(ROOT, 'docs', 'data', 'notable.json')) // 1024, 'KB')
 if __name__ == '__main__':

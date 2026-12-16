@@ -321,10 +321,14 @@ def run():
     except OSError: log('另一個整理正在執行，略過'); return
     try: urllib.request.urlopen('https://api.github.com', timeout=15)
     except Exception: log('沒有網路，略過'); return
+    for _ in range(6):      # 整理期間又加了新案件：做完馬上接著做，不等下一個 10 分鐘
+        if not batch(): break
+
+def batch():
     git_sync()
     sh(['python3', 'build/gas_merge.py'])
     S = sstate(); todo = plan(S); save_state(S)
-    if not todo: log('沒有待深度整理的案件'); return
+    if not todo: log('沒有待深度整理的案件'); return False
     names = {c['id']: c.get('name', '') for c in gas({'a': 'list'}).get('cases', [])}
     for c, docs, old in todo:
         i = c['id']; s = S.setdefault(i, {}); n = eta_min(docs)
@@ -359,6 +363,7 @@ def run():
         finally:
             save_state(S)
             sh(['git', 'checkout', '--', 'docs/data', 'data_src'], check=False)
+    return True
 
 if __name__ == '__main__':
     a = sys.argv[1:] or ['run']

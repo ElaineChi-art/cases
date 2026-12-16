@@ -138,11 +138,13 @@ J = Jud()
 PL = ('原告', '上訴人', '再審原告', '聲請人', '自訴人', '抗告人', '附帶上訴人', '反訴原告', '債權人')
 DF = ('被告', '被上訴人', '再審被告', '相對人', '被抗告人', '受刑人', '反訴被告', '債務人', '受判決人')
 GOVT = re.compile(r'(檢察署|檢察官|法院)')
+JUNK = re.compile(r'\d{2}|^(選任|指定|以上|人|開|日|右|前|同|該|其|此|之|被告|原告|上訴人|姓名|年籍|住|男|女|民國)$|^(以上|日數位|開公司|人內線|右列|前列|上列|同上)|報告|所附|收盤|勘驗|犯罪|辯護|指定送達|詳卷|號$|事實|理由|判決|裁定')
+def okname(n): return not JUNK.search(n) and (len(n) <= 8 or bool(re.search(r'公司|會|處|局|部|所|院|校|行|店|廠|社|團|府|大學|銀行|中心|合作|基金|[·．・A-Za-z]|即', n)))
 def parties(text):
     out = []
     for p in parse.parties(re.split(r'主[\s　\xa0]*文', text[:6000])[0][:4000]):
         n = re.sub(r'[（(].*$', '', sq(p['name']))
-        if 2 <= len(n) <= 40 and not GOVT.search(n) and not re.search(r'[，。；：！？「」＞<>="]|^(兼|即|上|共|等|並|均|亦|僅)|律師', n) and not any(o['name'] == n for o in out): out.append({'role': p['role'], 'name': n})
+        if 2 <= len(n) <= 40 and not GOVT.search(n) and not re.search(r'[，。；：！？「」＞<>="]|^(兼|即|上|共|等|並|均|亦|僅)|律師', n) and okname(n) and not any(o['name'] == n for o in out): out.append({'role': p['role'], 'name': n})
     return out
 def short_cause(c):
     c = re.sub(r'^(違反|請求|聲請)', '', sq(c)); c = re.sub(r'(等|事件|等罪)$', '', c); return c[:14]

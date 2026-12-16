@@ -100,7 +100,8 @@ function status(d) {
   const all = d.docs || [], own = isUS(d) ? all : all.filter(x => !/年度(聲|抗|台抗|台聲|偵|科控|侵抗|國審抗|金抗)/.test(x.no || '')), docs = own.length ? own : all, lv = n => docs.filter(x => x.lv === n), J = n => lv(n).some(x => x.kind === '判決' || x.kind === '陪審團裁決');
   if (isUS(d)) {
     const ind = docs.some(x => /起訴書/.test(x.kind)), jd = docs.some(x => /^(判決|陪審團裁決)$/.test(x.kind));
-    const label = jd ? '已有判決／裁決' : ind ? '已起訴・審理中' : '審理中';
+    const sen = docs.some(x => x.kind === '量刑相關');
+    const label = jd ? '已有判決／裁決' : sen ? '有被告進入量刑程序' : ind ? '已起訴・審理中' : '審理中';
     return { label, c: jd ? '--acc' : '--s-main', rail: [['調查', 'd'], ['起訴', ind ? 'd' : 'c'], ['地區法院', jd ? 'd' : ind ? 'c' : ''], ['上訴', '']] };
   }
   let label, at;

@@ -40,10 +40,18 @@ def prog(i, st, msg): gas({'a': 'prog', 'id': i, 'st': st, 'msg': msg}); log(i, 
 def load_docs(case):
     """與 parse.build 相同的切法（含截掉頁尾），回傳 [{jid, court, no, date, kind, lv, text}]"""
     import parse
-    d = os.path.join(ROOT, 'raw', case); docs = []
+    d = os.path.join(ROOT, 'raw', case); docs = []; seen = set()
     for f in sorted(glob.glob(os.path.join(d, '*.json'))):
         if os.path.basename(f).startswith('_'): continue
-        x = json.load(open(f)); t = x.get('text') or ''
+        x = json.load(open(f))
+        if not isinstance(x, dict): continue
+        t = x.get('text') or ''
+        if os.path.basename(f).startswith('cl_'):      # 美國 CourtListener 文件：代號和 parse.py 一致；沒有公開全文的不列
+            t = t or x.get('snip') or ''
+            if len(t) < 80: continue
+            sig = (x.get('date'), x.get('doc') or x.get('url'))      # 同一份文件出現在兩個案卷：只算一次（和 parse.py 同樣取第一個）
+            if sig in seen: continue
+            seen.add(sig); docs.append({'jid': os.path.basename(f)[:-5], 'court': x.get('court', ''), 'no': f"第 {x['doc']} 號文件" if x.get('doc') else '案卷紀錄', 'date': (x.get('date') or '').replace('-', '.'), 'd8': (x.get('date') or '').replace('-', ''), 'kind': (x.get('desc') or '')[:60], 'lv': 1, 'text': t}); continue
         for stop in ('提供自107年6月15日起之檢方書類', '非本院主管法規請至'):
             k = t.find(stop)
             if k > 0: t = t[:k]
@@ -198,6 +206,15 @@ def prompt(case, meta, docs, old, problems):
     hidden = meta.get('hidden') or []
     import parse
     cm = '\n'.join(f"    - {n}：圖片 {p['src']}｜credit「{p['credit']}／裁切」｜url {p['url']}｜lic {p['lic']}" for n, p in parse.photos_for([z['jid'] for z in docs]).items()) or '    （這個案件沒有）'
+    us = meta.get('type') == 'us'
+    extra = '' if not us else '''
+## 這是美國聯邦案件（以下規定優先於後面的台灣案件規定）
+- 範例改讀 data_src/c2_story.json（美國刑事、輝達轉運案）。原文是英文：q／rq 一律照抄英文原文；其餘用繁體中文，人名第一次出現時附英文原名。
+- 日期用西元 yyyy.mm.dd。instances 依程序階段分（起訴、審前聲請、法院命令、審判、量刑、上訴…），每筆 jids 用上面的文件代號；沒有公開全文的文件不要引。
+- 檢方與原告的指控要寫成「起訴書指控」「原告主張」，未經法院或陪審團認定的關係線用 dash:true。只有文件上寫的程序進度才能寫；看不出來就寫「依現有文件無從確認」。
+- 上訴狀態：文件沒有上訴紀錄就寫「現有文件未見上訴紀錄」。
+- 現有文件若沒有起訴書／起訴狀全文，案情只能依各書狀與命令中的轉述整理，並註明是誰的說法。
+'''
     return f"""你是台灣法律研究助理，要把一個使用者新增追蹤的案件，整理成和本 App 旗艦案例（c1 京華城案、c4 台積電2奈米案、udda61a9e 沈伯洋訴傅崐萁案）同等品質的「深度整理」。工作目錄是 ~/Projects/cases。
 
 ## 案件
@@ -209,6 +226,7 @@ def prompt(case, meta, docs, old, problems):
 {lst}
 - 歷審清單上尚未公開全文的裁判：{('；'.join(hidden)) or '無'}
 
+{extra}
 ## 你要做的事
 1. 先讀範例，學格式與寫法：data_src/udda61a9e_story.json（民事、單一判決）、data_src/c4_story.json（刑事、多被告、多審級裁定）。注意：範例只學格式，內容一個字都不能搬。
 2. 完整讀完上面每一份裁判全文（長的分段讀，不可只讀開頭）。超過 6 萬字的判決：先用 Grep 找出段落標題（主文、事實、理由、本院之判斷、爭點、據上論斷、附表）定位，主文、犯罪事實／兩造主張、爭點與法院判斷段落都要逐段讀完；程序性裁定（羈押、具保、限制出境、調解筆錄等）可只讀主文與理由要旨，同性質的合併成一筆 instances。
@@ -312,6 +330,9 @@ def plan(S):
         done = (json.load(open(sp)).get('curated') or {}).get('jids', []) if old else []
         if old and not done: done = have   # 手工整理的版本（沒有標記）：視為已涵蓋現有裁判
         if old and set(have) <= set(done): continue
+        if old and c.get('type') == 'us':      # 美國案卷天天有小書狀：累積 5 份、或出現起訴書／判決／裁決／意見書才重整
+            nw = [z for z in docs if z['jid'] not in set(done)]
+            if len(nw) < 5 and not any(re.search(r'INDICTMENT|JUDGMENT IN A|VERDICT|OPINION (AND|&) ORDER|MEMORANDUM OPINION', z['text'][:900].upper()) for z in nw): continue
         out.append((c, docs, old))
     return out
 

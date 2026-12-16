@@ -7,6 +7,7 @@ cd "$(dirname "$0")/.." || exit 1
 export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin
 LOG=_private/local_news.log; exec >>"$LOG" 2>&1
 echo "== $(date '+%F %T')"
+for i in $(seq 1 20); do curl -sfI -m 10 https://github.com >/dev/null && break; sleep 15; done   # 剛睡醒時網路可能還沒好
 git checkout -- docs/data data_src 2>/dev/null
 git pull -q --rebase --autostash -X theirs || { git rebase --abort 2>/dev/null; echo 'pull 失敗'; exit 1; }
 python3 build/enc.py --dec >/dev/null || exit 1

@@ -44,7 +44,9 @@ def ok(card, e, ch):
     if e[0] == 'us': return card.get('type') == 'us' and bool(re.search(e[1], card['t_us'], re.I) and re.search(e[2], card['court'], re.I))
 def report(name, R):
     for g in ('T', 'H'):
-        X = [r for r in R if r['g'] == g]; n = len(X); pc = lambda a, p: sorted(a)[min(len(a) - 1, int(len(a) * p))] if a else None
+        X = [r for r in R if r['g'] == g]; n = len(X)
+        if not n: continue
+        pc = lambda a, p: sorted(a)[min(len(a) - 1, int(len(a) * p))] if a else None
         f = [r['first'] for r in X if r.get('first') is not None]; l = [r['ms'] for r in X]
         print(f"{name} {'調整組' if g == 'T' else '保留組'} n={n} top1={sum(r['top1'] for r in X)}/{n}={sum(r['top1'] for r in X) / n:.0%} top3={sum(r['top3'] for r in X)}/{n}={sum(r['top3'] for r in X) / n:.0%} 首批 p50={pc(f, .5)} p95={pc(f, .95)} 完成 p50={pc(l, .5)} p95={pc(l, .95)} ms")
         print('   未中：', [r['q'] for r in X if not r['top1']])

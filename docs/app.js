@@ -97,14 +97,16 @@ const photoCredit = ph => ph ? `<div class="credit">照片：${esc(ph.credit)}${
 /* ── 審級狀態 ── */
 const isCrim = d => /^...M/.test(d.main || '');   // 字別代碼第 4 碼：M 刑事、V 民事、A 行政
 function status(d) {
-  const docs = d.docs || [], lv = n => docs.filter(x => x.lv === n), J = n => lv(n).some(x => x.kind === '判決' || x.kind === '陪審團裁決');
+  const all = d.docs || [], own = isUS(d) ? all : all.filter(x => !/年度(聲|抗|台抗|台聲|偵|科控|侵抗|國審抗|金抗)/.test(x.no || '')), docs = own.length ? own : all, lv = n => docs.filter(x => x.lv === n), J = n => lv(n).some(x => x.kind === '判決' || x.kind === '陪審團裁決');
   if (isUS(d)) {
-    const ind = docs.some(x => /起訴書/.test(x.kind)), jd = docs.some(x => /判決|陪審團裁決|量刑/.test(x.kind));
+    const ind = docs.some(x => /起訴書/.test(x.kind)), jd = docs.some(x => /^(判決|陪審團裁決)$/.test(x.kind));
     const label = jd ? '已有判決／裁決' : ind ? '已起訴・審理中' : '審理中';
     return { label, c: jd ? '--acc' : '--s-main', rail: [['調查', 'd'], ['起訴', ind ? 'd' : 'c'], ['地區法院', jd ? 'd' : ind ? 'c' : ''], ['上訴', '']] };
   }
   let label, at;
-  if (J(3)) { label = '三審已判決'; at = 3 } else if (lv(3).length) { label = '三審審理中'; at = 3 }
+  const last = n => lv(n).filter(x => x.kind === '判決').sort((a, b) => b.d8 > a.d8 ? 1 : -1)[0], s3 = last(3), re2 = s3 && /撤銷[^。]*發[回交]/.test(s3.main || '') ? last(2) : null;
+  if (s3 && re2 !== null && re2 && re2.d8 > s3.d8) { label = '更審已判決'; at = 2 } else if (s3 && re2 !== null) { label = '三審發回更審'; at = 2 }
+  else if (J(3)) { label = '三審已判決'; at = 3 } else if (lv(3).length) { label = '三審審理中'; at = 3 }
   else if (J(2)) { label = '二審已判決'; at = 2 } else if (lv(2).length) { label = '二審審理中'; at = 2 }
   else if (J(1)) { label = '一審已判決'; at = 1 } else { label = '一審審理中'; at = 1 }
   // 歷審清單已列上級審案號、但裁判尚未公開（例如剛上訴）：視為上級審審理中

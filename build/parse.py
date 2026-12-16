@@ -324,7 +324,7 @@ def build(case):
             if k > 0: t = t[:k]
         p = x['jid'].split(',')
         code = p[0]; t80 = re.sub(r'\s+', '', t[:120]); kind = '判決' if '判決' in t80 else '裁定' if '裁定' in t80 else ''
-        main = (re.search(r'主\s*文(.*?)(?:[。\s]\s*(?:犯\s*罪\s*)?(?:事\s*實|理\s*由)(?=[\s一壹及、]))', t[:20000], re.S) or re.search(r'主\s*文(.*?)(?:事\s*實|理\s*由)', t[:20000], re.S))
+        main = (re.search(r'主\s*文(.*?)(?:(?<=。)\s*|\s+)(?:(?:犯\s*罪\s*)?(?:事\s*實|理\s*由)(?=[\s一壹及、]))', t[:20000], re.S) or re.search(r'主\s*文(.*?)(?:事\s*實|理\s*由)', t[:20000], re.S))
         mh = re.search(r'主[\s\u3000\xa0]*文', t[:8000]); head = t[:mh.start()] if mh else t[:1500]
         docs.append({'jid': x['jid'], 'court': COURT.get(code[:3]) or court_of(t, code), 'lv': LEVEL(code), 'no': f'{p[1]}年度{p[2]}字第{p[3]}號', 'kind': kind,
                      'date': roc(p[4]), 'd8': p[4], 'cause': x.get('cause', ''), 'main': (main.group(1).strip() if main else '')[:3000],
@@ -402,13 +402,13 @@ def build_us(case):
         return c or '美國聯邦法院'
     def kind_of(t, desc):
         u = (desc + ' ' + t[:600]).upper()
-        for k, v in [('SUPERSEDING INDICTMENT', '取代起訴書'), ('INDICTMENT', '起訴書'), ('JUDGMENT', '判決'), ('VERDICT', '陪審團裁決'), ('PLEA', '認罪相關'), ('SENTENC', '量刑相關'), ('PROTECTIVE ORDER', '保護令'), ('ORDER', '法院命令'), ('MOTION', '聲請'), ('VIA ECF', '書狀／信函'), ('LETTER', '書狀／信函'), ('TRANSCRIPT', '筆錄')]:
-            if k in u: return v
+        for k, v in [('SUPERSEDING INDICTMENT', '取代起訴書'), ('INDICTMENT', '起訴書'), (r'(?<!FOR )(FINAL |AMENDED |CONSENT |DEFAULT )?JUDGMENT (IN A (CRIMINAL|CIVIL)|AS TO|AGAINST|AND COMMITMENT)|FINAL JUDGMENT', '判決'), (r'JURY VERDICT|VERDICT (FORM|SHEET)', '陪審團裁決'), ('PLEA', '認罪相關'), ('SENTENC', '量刑相關'), ('PROTECTIVE ORDER', '保護令'), ('ORDER', '法院命令'), ('MOTION', '聲請'), ('VIA ECF', '書狀／信函'), ('LETTER', '書狀／信函'), ('TRANSCRIPT', '筆錄')]:
+            if (re.search(k, u) and not (v == '判決' and re.search(r'MOTION|MEMORANDUM|LETTER|BRIEF', u))) if '(' in k else k in u: return v      # 「量刑」「判決」只在標題層級才算，避免把書狀當成判決
         return '法院文件'
     seen = set()
     for f in sorted(glob.glob(os.path.join(d, 'cl_*.json'))):
         c = json.load(open(f)); t = c.get('text') or ''
-        sig = (c['date'], c.get('doc') or c['url'])
+        sig = (c['date'], c.get('doc') or c['url']) if (t or c.get('snip')) or c.get('doc') else (c['date'], c.get('docket') or c['url'].split('#')[0])      # 同一天、沒有公開全文的案卷紀錄只列一筆
         if sig in seen: continue
         seen.add(sig)
         no = re.search(r'Case\s+(\S+)\s+Document\s+(\d+)', t or c.get('snip', ''))

@@ -73,10 +73,10 @@ def main():
                         if cold: threading.Thread(target=lambda: (E.J.ready()), daemon=True).start(); log('被叫醒')
         except Exception as e: log('重連', repr(e)[:60]); time.sleep(2)
 def once():
-    """GitHub Actions 代班：做完佇列後再等約 1 分鐘接住晚到的，不常駐"""
+    """GitHub Actions 代班：做完佇列後再等約 2 分鐘接住晚到的，不常駐"""
     sys.stderr = open(os.devnull, 'w')      # 公開的執行紀錄不留任何查詢線索
-    pool = cf.ThreadPoolExecutor(4); t0 = time.time(); last = time.time()
-    while time.time() - t0 < 280 and time.time() - last < 60:
+    pool = cf.ThreadPoolExecutor(4); t0 = time.time(); last = time.time(); threading.Thread(target=E.J.ready, daemon=True).start()
+    while time.time() - t0 < 400 and time.time() - last < 120:
         J = gas('jobs', wait=15).get('jobs', [])
         if J: last = time.time()
         for j in J:

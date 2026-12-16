@@ -155,11 +155,17 @@ def short_cause(c):
 CORP = re.compile(r'(股份有限公司|有限公司|股份有限|財團法人|社團法人)')
 def plain_name(P, cause, crim):
     s = lambda n: re.sub(r'^英屬[一-鿿]{2,6}群島商', '', CORP.sub('', n).replace('證券投資人及期貨交易人保護中心', '投保中心'))[:16]
-    pl = [p['name'] for p in P if any(p['role'].startswith(r) for r in PL)]; df = [p['name'] for p in P if any(p['role'].startswith(r) for r in DF)]
+    def isd(r):      # 「上訴人即被告」看後面；「原告即反訴被告」看前面
+        m = re.search(r'即[^即兼]*?(原告|被告|自訴人)', r) if re.match(r'(附帶|被)?(上訴|再抗告|抗告|聲請)', r) else None; k = m.group(1) if m else re.split(r'[即兼]', r)[0]
+        return bool(re.search(r'被告|被上訴人|相對人|被抗告人|受刑人|受判決人|債務人', k))
+    df = [p['name'] for p in P if isd(p['role'])]; pl = [p['name'] for p in P if not isd(p['role']) and any(r in p['role'] for r in PL)]; se = [p['name'] for p in P if '自訴人' in p['role']]
     if crim:
-        a = df or pl
+        a = df or [n for n in pl if n not in se] or pl
+        if se and df: return f'{s(se[0])}自訴{s(df[0])}{short_cause(cause)}案'
         return f"{s(a[0])}{f'等{len(a)}人' if len(a) > 1 else ''}{short_cause(cause)}案" if a else short_cause(cause) + '案'
-    if pl and df: return f'{s(pl[0])}告{s(df[0])}{short_cause(cause)}案'
+    if pl and df:      # 只有「上訴人／被上訴人」看不出誰是原告，就不寫「告」
+        o = any(re.search('原告|聲請人|債權人', p['role']) for p in P if p['name'] == pl[0]) or any('被告' in p['role'] for p in P if p['name'] == df[0])
+        return f"{s(pl[0])}{'告' if o else '與'}{s(df[0])}{short_cause(cause)}案"
     return f'{s((pl or df)[0])}{short_cause(cause)}案' if pl or df else short_cause(cause) + '案'
 def lv(jid): return parse.LEVEL(jid.split(',')[0])
 def no_of(k): p = k.split(','); return f'{p[1]}年度{p[2]}字第{p[3]}號'

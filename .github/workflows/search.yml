@@ -1,5 +1,5 @@
 name: search
-# App 搜尋的備援：平常由她的 Mac（build/mac_worker.py）代查；Mac 沒回應時才由 GAS 叫醒這裡。做完佇列、再等 1 分鐘就結束，不常駐
+# App 搜尋的備援：平常由她的 Mac（build/mac_worker.py）代查；Mac 沒回應時才由 GAS 叫醒這裡。做完佇列、再等 2 分鐘就結束，不常駐
 concurrency: {group: search, cancel-in-progress: false}
 on:
   workflow_dispatch:
@@ -8,7 +8,7 @@ permissions:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with: {sparse-checkout: build}

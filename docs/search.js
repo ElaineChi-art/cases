@@ -18,16 +18,16 @@ const CS = (() => {
   const grams = s => { const o = []; for (let i = 0; i < s.length - 1; i++) o.push(s.slice(i, i + 2)); return o };
   const dice = (a, b) => { const A = grams(a), B = grams(b); if (!A.length || !B.length) return 0; const m = new Map(); A.forEach(x => m.set(x, (m.get(x) || 0) + 1)); let k = 0; B.forEach(x => { const c = m.get(x); if (c) { k++; m.set(x, c - 1) } }); return 2 * k / (A.length + B.length) };
   const ed1 = (a, b) => { if (Math.abs(a.length - b.length) > 1 || a === b) return a === b; let i = 0; while (i < a.length && a[i] === b[i]) i++; let j = 0; while (j < Math.min(a.length, b.length) - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++; return Math.max(a.length, b.length) - i - j <= 1 };
-  let IX = null, IXP = null;
+  let IX = null, IXP = null, BIG = 0;      // IX：知名案件；之後再併入近八年重大案件（法院用矚、金重訴、商訴、重訴等字別標出來的）
   /* 112年度商訴字第19號、112商訴19、112年商訴19、１１２商訴１９、112-商訴-19，後面可以再打人名 */
   function dno(q) { const t = q.normalize('NFKC').replace(/[\s\-_/．.,，]+/g, ''), L = [...t.matchAll(/(?:^|[^\d])(\d{2,3})年?度?((?:[一-鿿]|\([一二三四五六七八九十]+\)){1,14}?)(字?)第?(\d{1,6})號?(?!\d)/g)]; for (const m of L) { const w = m[2].replace(/.*(法院|分院|庭|地院|高院)/, '').replace(/^年度/, ''); if (+m[1] >= 70 && w && (m[3] || w.length <= 6)) return { y: m[1], w, n: String(+m[4]) } } return null }
   const dkNo = s => { const m = String(s || '').normalize('NFKC').match(/(\d{2,3})年度?(.+?)字第(\d+)號/); return m ? m[1] + '|' + m[2] + '|' + +m[3] : '' };
   const byNo = d => [...MY, ...(IX || [])].filter(e => (e.dk || []).some(x => dkNo(x[1]) === d.y + '|' + d.w + '|' + d.n)).map(e => ({ ...e, s: 99, via: 'ix' }));
   function prep(e) { const f = []; const add = (s, w) => { const n = N(s), b = bare(s); if (b.length > 1) f.push([b, w, n]) };
-    add(e.t, 1); (e.a || []).forEach(a => add(a, .97)); (e.p || []).forEach((p, i) => { const nm = p[1].replace(/(股份有限公司|有限公司)$/, ''); add(nm, /被告|^$/.test(p[0]) ? (i < 3 ? .93 : .85) : .74) }); (e.hit || []).forEach(h => add(h, .9));
-    e._f = f; e._b = N([e.t, (e.a || []).join(' '), e.d, e.cause, (e.p || []).map(p => p[1]).join(' '), e.court].join(' ')); e._z = Math.min(6, Math.log2(1 + (e.z || 0)) * .8 + Math.log2(1 + (e.nd || 0)) * .4); e._k = new Set((e.dk || []).map(d => d[2]).filter(Boolean)); return e }
+    add(e.t, 1); (e.a || []).forEach(a => add(a, .97)); (e.p || []).forEach((p, i) => { const nm = p[1].replace(/(股份有限公司|有限公司)$/, ''); add(nm, /被告|^$/.test(p[0]) ? (i < 3 ? .93 : .85) : .74) }); (e.hit || []).forEach(h => add(h, .9)); (e.al || []).forEach(n => add(n.replace(/(股份有限公司|有限公司)$/, ''), .84));
+    e._f = f; e._b = N([e.t, (e.a || []).join(' '), e.d, e.cause, (e.p || []).map(p => p[1]).join(' '), (e.al || []).join(' '), e.court].join(' ')); e._z = Math.min(6, Math.log2(1 + (e.z || 0)) * .8 + Math.log2(1 + (e.nd || 0)) * .4); e._k = new Set((e.dk || []).map(d => d[2]).filter(Boolean)); return e }
   async function index() { if (IX) return IX; if (IXP) return IXP;
-    return IXP = (async () => { let L = []; try { L = (await load('notable')).L } catch (e) { console.warn('索引', e) } IX = L.map(prep); mine(); return IX })() }
+    return IXP = (async () => { let L = []; try { L = (await load('notable')).L } catch (e) { console.warn('索引', e) } IX = L.map(prep); mine(); load('major').then(m => { const ks = new Set(IX.flatMap(e => [...e._k])); IX = IX.concat(m.L.filter(e => !(e.dk || []).some(d => ks.has(d[2]))).map(prep)); BIG = m.L.length }).catch(() => { }); return IX })() }
   /* 自己追蹤中的案件也要搜得到 */
   let MY = [];
   async function mine() { const out = []; for (const c of CASES) { try { const d = await getCase(c.id), S = d.story || {}, ppl = ((S.quick || {}).people || []).map(p => ['', p.name]).concat(((S.chart || {}).boxes || []).filter(b => b.def).map(b => ['被告', cleanName(b.lines[0])])); const ph = Object.values(S.photos || {})[0];
@@ -42,11 +42,12 @@ const CS = (() => {
       else if (b.startsWith(n) && n.length >= 2) x = 78 + 16 * n.length / b.length;
       else if (b.includes(n) && n.length >= 2) x = 70 + 18 * n.length / b.length;
       else if (n.includes(b) && b.length >= 2) { const rest = n.replace(b, ''), g = syn(rest), ok = !rest || e._b.includes(rest) || (g && g.some(y => e._b.includes(y))); x = b.length >= 3 || CJK.test(b) ? (ok ? 88 : b.length / n.length >= .5 ? 66 : 44) : 30 }
+      else if (e.j) continue;      // 重大案件索引名字很多，只認完全相同；打錯字交給法院查詢那邊用讀音比對
       else if (n.length >= 3 && b.length >= 3 && ed1(n, b)) x = CJK.test(n) && n.length === 3 && b.length === 3 ? 62 : 80;
       else if (n.length >= 4) { const d = dice(n, b); if (d >= (CJK.test(n) ? .5 : .8)) x = 40 + 42 * d }
       if (x * w > s) s = x * w;
     }
-    if (T.length > 1) { let c = 0, nm = 0; for (const t of T) { const m = bare(t); if (!m) { c++; continue } if (e._f.some(([b]) => b === m || (m.length >= 2 && b.includes(m)) || (b.length >= 2 && m.includes(b) && b.length / m.length > .6) || (m.length >= 3 && b.length >= 3 && ed1(m, b)))) { c++; nm++ } else if (m.length >= 2 && e._b.includes(m)) c += .9; else { const g = syn(m); if (g && g.some(y => e._b.includes(N(y)))) c += .8 } }
+    if (T.length > 1) { let c = 0, nm = 0; for (const t of T) { const m = bare(t); if (!m) { c++; continue } if (e._f.some(([b]) => b === m || (m.length >= 2 && b.includes(m)) || (b.length >= 2 && m.includes(b) && b.length / m.length > .6) || (!e.j && m.length >= 3 && b.length >= 3 && ed1(m, b)))) { c++; nm++ } else if (m.length >= 2 && e._b.includes(m)) c += .9; else { const g = syn(m); if (g && g.some(y => e._b.includes(N(y)))) c += .8 } }
       const r = c / T.length; if (nm && r > .99) s = Math.max(s, 92); else if (nm && r >= .85) s = Math.max(s, 88); else if (nm && r >= .5) s = Math.max(s, 46 + 24 * r); else if (r > .99) s = Math.max(s, 74); if (!nm && r < .85) s = Math.min(s, 45) }
     else if (s < 60 && n.length >= 3 && e._b.includes(n)) s = Math.max(s, 60);
     return s ? s + e._z * (s >= 60 ? 1 : .3) : 0;
@@ -139,13 +140,18 @@ const CS = (() => {
       if (!ES || ES.readyState === 2) { ES = new EventSource('https://ntfy.sh/' + t + '/sse'); ES.onmessage = e => { try { if (JSON.parse(e.data).message === 'a') MAC = Date.now() } catch (x) { } }; await new Promise(ok => { ES.onopen = ok; setTimeout(ok, 1500) }) }
       fetch('https://ntfy.sh/' + t, { method: 'POST', body: 'w', headers: { Cache: 'no' } }).catch(() => { }) } catch (e) { } }
   const macOn = () => Date.now() - MAC < 170e3;
+  /* 一打開搜尋頁就先準備好：背景服務 2 秒沒回應，就先叫醒雲端（約 15 秒開好，閒置 2 分鐘自動結束，不常駐） */
+  let CK = 0; const cloud = () => { if (macOn() || Date.now() - CK < 110e3) return false; CK = Date.now(); gas('jkick').catch(() => { CK = 0 }); return true };
+  async function warm() { const w = wake(); await Promise.race([w, new Promise(ok => setTimeout(ok, 1500))]); setTimeout(() => cloud(), 2000) }
+  /* 查過的結果留在手機：再查立刻出現；超過 6 小時就在背景更新 */
+  const mem = (q, v) => { const M = LS.get('sres', {}), k = N(q), o = M[k] || {}; if (!v) return M[k] && Date.now() - M[k].at < 30 * 864e5 ? M[k] : null; M[k] = { ...o, ...v, at: Date.now() }; const ks = Object.keys(M).sort((a, b) => M[b].at - M[a].at); for (const x of ks.slice(40)) delete M[x]; try { LS.set('sres', M) } catch (e) { } };
   const sleepEnd = () => { if (ES) { ES.close(); ES = null } };
 
   /* ── 法院（司法院） ── */
   const rid = () => [...crypto.getRandomValues(new Uint8Array(8))].map(x => x.toString(16).padStart(2, '0')).join('');
   async function court(q, hints, alive, on) {
     const r = rid(), t0 = Date.now(); let n = 0, kicked = false; wake(); await gasH('job', { q, hints, rid: r });
-    const fb = setTimeout(() => { if (!macOn() && alive()) { kicked = true; gas('jkick').catch(() => { }); on({ slow: true }) } }, 3500);
+    const fb = setTimeout(() => { if (!macOn() && alive()) { kicked = true; cloud(); on({ slow: true }) } }, 2500);
     try { while (alive() && Date.now() - t0 < (kicked ? 150e3 : 60e3)) { const j = await gas('jget', { rid: r, n, wait: 12 }); if (j.n > n) { n = j.n; clearTimeout(fb); on({ cards: (j.r.cards || []).map(fromCourt), fin: j.fin, err: j.r.err }) } if (j.fin) return } if (alive()) on({ cards: null, fin: true, err: '法院系統這次沒有回應，可以再試一次' }) } finally { clearTimeout(fb) } }
   const fromCourt = c => ({ type: 'tw', id: 'j:' + c.main, t: c.t, a: [], d: '', p: c.p.map(p => [p.role, p.name]), np: c.np, y: c.y, st: c.st, main: c.main, court: c.court, no: c.no, cause: c.cause, dk: c.dk.map(d => [d.c, d.n, d.k, d.n_, d.d]), nd: c.nd, hit: c.hit, news: c.news, weak: c.weak, fix: c.fix, sib: c.sib, tier: c.tier, s: c.weak ? 40 : 50 + Math.min(36, c.w * 1.2), via: 'jud' });
 
@@ -159,7 +165,7 @@ const CS = (() => {
       if (!o) o = out.find(x => x.t === c.t && x.type === c.type && (c.type === 'us' || !keysOf(x).length || !ks.length));   // 台灣案件：標題一樣、案號不同，就是不同訴訟
       if (o) { o.s = Math.max(o.s, c.s); if (c.mine) Object.assign(o, { mine: c.mine, t: c.t }); if (c.type === 'tw' && c.via === 'jud' && o.via !== 'jud') { o.ok = 1; for (const f of ['main', 'court', 'no', 'cause', 'tier', 'hit', 'sib']) if (c[f] && (f === 'hit' || f === 'sib' || !o[f])) o[f] = c[f]; if (c.fix) o.fix = c.fix; if ((c.p || []).length > (o.p || []).length) { o.p = c.p; o.np = c.np } if (c.nd > (o.nd || 0)) { o.dk = c.dk; o.nd = c.nd; o.st = c.st; o.y = c.y } } if (!o.news && c.news) o.news = c.news; if (!o.img && c.img) o.img = c.img; if (!o.d && c.d) o.d = c.d; ks.forEach(k => M.set(k, o)) } else { out.push(c); ks.forEach(k => M.set(k, c)) } }
     return out.sort((a, b) => b.s - a.s) }
-  return { N, toks, index, mine, local, wiki, usFind, portrait, court, wake, macOn, merge, sleepEnd, CJK, TOPIC, keysOf, isNo: q => !!dno(q), byNo: q => { const d = dno(q); return d ? byNo(d) : [] } };
+  return { N, toks, index, mine, local, wiki, usFind, portrait, court, wake, warm, mem, macOn, merge, sleepEnd, CJK, TOPIC, keysOf, isNo: q => !!dno(q), byNo: q => { const d = dno(q); return d ? byNo(d) : [] } };
 })();
 
 /* ── 畫面 ── */
@@ -169,7 +175,7 @@ A.add = async (a) => {
   const me = cur(), q = $('#sq'), sr = $('#sr'), sb = $('#sb'), sx = $('#sx'); let seq = 0, P = {}, shown = '';
   const intro = () => { sb.innerHTML = ''; const rec = LS.get('srec', []); sr.innerHTML = `<div class="sintro">${rec.length ? `<h2>最近搜尋</h2><div class="exs">${rec.map(x => `<button data-x="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}<h2>可以這樣找</h2><div class="exs">${EX.map(x => `<button data-x="${esc(x)}">${esc(x)}</button>`).join('')}</div><p>一個案件只會有一個結果。加入後，一審到三審、更審和相關裁定都會自動一起追。</p></div>`; $$('[data-x]', sr).forEach(b => b.onclick = () => { q.value = b.dataset.x; run(true) }) };
   if (!CASES.length) { try { CASES = await load('index'); applyNames() } catch (e) { } }
-  CS.index().then(() => { if (cur() === me && q.value.trim().length > 1) run(false) }); CS.mine(); CS.wake(); intro(); if (a && a.q) { q.value = a.q; run(true) } else q.focus({ preventScroll: true });
+  CS.index().then(() => { if (cur() === me && q.value.trim().length > 1) run(false) }); CS.mine(); CS.warm(); intro(); if (a && a.q) { q.value = a.q; run(true) } else q.focus({ preventScroll: true });
   const bar = (t, busy) => { sb.innerHTML = t ? `<div class="sbar ${busy ? 'on' : ''}"><i></i><span>${esc(t)}</span></div>` : '' };
   const paint = (id, k) => {
     if (id !== seq || cur() !== me) return; const st = P, many = x => (x.tw || []).some(c => c.fix || c.sib || (c.hit || []).length) || CS.isNo(q.value), all = CS.merge([...(st.ix || []), ...(st.us || []), ...(st.tw || [])].map(x => ({ ...x })), st.w);
@@ -185,7 +191,7 @@ A.add = async (a) => {
     const v = q.value.trim(); if (deep && !force && P.deep && P.v === v && (P.run > 0 || !P.err)) { if (!auto) { q.blur(); keep(v) } return } sx.hidden = !v; if (v.length < 2) { seq++; shown = ''; return intro() }
     const id = ++seq, alive = () => id === seq && cur() === me, no = CS.isNo(v); window.__cs = { q: v, t0: performance.now(), L: [], busy: true };
     if (deep && !auto) { q.blur(); keep(v) }
-    P = { run: 1, deep, v, ix: CS.local(v), us: [], tw: [] }; paint(id);
+    const old = deep && !force && CS.mem(v), fresh = old && old.tw && Date.now() - old.at < 6 * 36e5; P = { run: 1, deep, v, ix: CS.local(v), us: old && old.us || [], tw: old && old.tw || [] }; paint(id);
     const done = () => { P.run--; paint(id) }, st = P, strong = () => st.ix[0] && st.ix[0].s >= 90 && (st.ix[0].c || st.ix[0].mine && !(st.ix[0].p || []).some(p => CS.N(p[1]) === CS.N(v)));   // 打的是人名、剛好是追蹤中案件的當事人：他可能還有別的訴訟，繼續查
     if (no) { await CS.index(); if (!alive()) return; st.ix = CS.byNo(v); paint(id) }
     if (deep && !force && !no) { await Promise.race([CS.index(), new Promise(ok => setTimeout(ok, 1500))]); if (!alive()) return; st.ix = CS.local(v) }
@@ -196,11 +202,11 @@ A.add = async (a) => {
       const nm = [...new Set(w.tok.map(x => x.title.replace(/\s*[（(].*$/, '')).concat(w.people))].filter(n => n !== v); for (const n of nm.slice(0, 3)) for (const c of CS.local(n)) if (c.s >= 88 && !st.ix.some(x => x.id === c.id)) st.ix.push({ ...c, s: c.s - 6 }); const rest = CS.toks(v).filter(t => !CS.TOPIC.test(t));
       for (const x of w.cases.slice(0, 3)) for (const c of CS.local(x.t)) if (c.s >= 99 && !st.ix.some(y => y.id === c.id)) { const ok = rest.every(t => CS.N(x.s + x.t + x.r).includes(CS.N(t))); if (ok) st.ix.push({ ...c, s: c.s - 12 }) }
       st.ix.sort((a, b) => b.s - a.s); paint(id);
-      if (!(strong() && st.ix[0].type === 'tw') && (w.en.length || !CS.CJK.test(v))) { st.run++; CS.usFind(v, w).then(async L => { if (!alive()) return; st.us = L; paint(id); for (const c of L.slice(0, 2)) { const p = await CS.portrait(c).catch(() => null); if (p) { c.img = { [p.name]: p }; paint(id) } } }).catch(e => { st.usErr = 1 }).finally(() => alive() && done()) }
+      if (!(strong() && st.ix[0].type === 'tw') && (w.en.length || !CS.CJK.test(v))) { st.run++; CS.usFind(v, w).then(async L => { if (!alive()) return; st.us = L; if (L.length && st.deep) CS.mem(v, { us: L.map(c => ({ ...c, pg: undefined })) }); paint(id); for (const c of L.slice(0, 2)) { const p = await CS.portrait(c).catch(() => null); if (p) { c.img = { [p.name]: p }; paint(id) } } }).catch(e => { st.usErr = 1 }).finally(() => alive() && done()) }
       done() });
-    if (deep) { st.run++; const go1 = async () => { const w = await Promise.race([wp, new Promise(ok => setTimeout(() => ok(null), 900))]); if (!alive()) return;
+    if (deep && !fresh) { st.run++; const go1 = async () => { const w = await Promise.race([wp, new Promise(ok => setTimeout(() => ok(null), 900))]); if (!alive()) return;
         const latin = !CS.CJK.test(v); if (latin && w && w.en.length && !st.ix.some(c => c.type === 'tw' && c.s > 80)) return done();
-        await CS.court(v, w ? w.people.filter(p => p === v.trim() || !v.includes(p)) : [], alive, r => { if (!alive()) return; if (r.slow) st.slow = true; if (r.cards) { st.tw = r.cards; st.slow = false } if (r.err) st.err = r.err; paint(id) }); if (alive()) done() };
+        await CS.court(v, w ? w.people.filter(p => p === v.trim() || !v.includes(p)) : [], alive, r => { if (!alive()) return; if (r.slow) st.slow = true; if (r.cards) { if (r.cards.length || !old) st.tw = r.cards; st.slow = false; if (r.fin && !r.err && r.cards.length) CS.mem(v, { tw: r.cards }) } if (r.err) st.err = r.err; paint(id) }); if (alive()) done() };
       go1().catch(e => { st.err = e.message; alive() && done() }) }
     done();
   }

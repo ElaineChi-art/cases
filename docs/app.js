@@ -142,6 +142,7 @@ V.home = async () => {
       ${L ? `<div class="last"><b>${esc(L.date)}</b><span>${esc(L.court)} ${esc(L.kind)}${L.cause ? '・' + esc(short(L.cause, 16)) : ''}</span></div>` : ''}</button>`; i++;
   }
   return `<div class="hero"><div><div class="eyebrow">Case Intelligence Board</div><h1>案件追蹤</h1><div class="sub">雲端每天到司法院裁判書系統、美國法院與官方新聞稿抓新進展，整理成關係板、地圖與時間軸。每一句都連回原文。</div></div><button class="ico" id="thm" aria-label="切換主題">${IC.theme}</button></div>
+    ${await LINES.homeHear()}
     <div class="sech"><h2>追蹤中的案件</h2><small>${CASES.length} 件</small></div><div class="cases">${h}</div>
     <div id="usr"></div>
     <button class="addc" id="addc"><span class="plus">＋</span><span><b>追蹤新案件</b><small>打人名、案名或新聞說法就找得到</small></span></button>
@@ -250,6 +251,7 @@ TAB.sum = async (d, id, c) => {
     ${J && J.ex ? `<div class="small muted" style="margin-top:4px">${us ? '' : '最近一份判決主文摘錄'}（${esc(J.court)} ${esc(J.date)}）</div><div class="ex">${esc(clean(J.ex))}${J.ex.length >= 220 ? '…' : ''} <button class="ref" data-doc="${esc(J.jid)}">全文</button></div>` : ''}
     ${Q && Q.now ? `<div class="small muted" style="margin-top:12px">整理摘要時的現況${au.asof ? `（依 ${esc(us ? au.asof.slice(0, 4) : String(+au.asof.slice(0, 4) - 1911))}.${esc(au.asof.slice(4, 6))}.${esc(au.asof.slice(6))} 以前的${us ? '文件' : '裁判'}）` : ''}</div><div style="font-size:14.5px;line-height:1.7;margin-top:4px">${esc(Q.now)}${refQ(Q, 'q')}</div>` : ''}
     ${(au.newer || []).length ? `<button class="lnk" data-tabgo="news" style="margin-top:10px">之後又有 ${au.newer.length} 份新裁判或文件，點這裡看</button>` : ''}</div>`;
+  h += await LINES.caseHear(id, (c || {}).t || '');
   if (Q) {
     h += `<div class="panel"><div class="ph">案情速覽</div><div class="lead">${esc(Q.one || '')}</div>
       ${(Q.keys || []).length ? `<div class="keys">${Q.keys.map(k => { REG.push(k); return `<button data-rf="${REG.length - 1}"><span class="v">${esc(k.v)}</span><span class="k">${esc(k.k)}</span></button>` }).join('')}</div>` : ''}</div>`;

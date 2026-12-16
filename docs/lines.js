@@ -37,7 +37,7 @@
     return ((d.autosum || {}).instances || []).map(x => ({ lv: x.lv, date: x.date, head: `${x.court} ${x.kind}`, title: x.no, jid: x.jid, parts: x.parts })) }
   const gram = s => { s = s.replace(/^爭點[：:]/, '').replace(/[^一-鿿A-Za-z0-9]/g, ''); const o = new Set(); for (let i = 0; i < s.length - 1; i++) o.add(s.slice(i, i + 2)); return o };
   const sim = (a, b) => { const A = gram(a), B = gram(b); let k = 0; A.forEach(x => B.has(x) && k++); return 2 * k / ((A.size + B.size) || 1) };
-  const seenBefore = (I, n, q) => { for (let i = 0; i < n; i++) for (const r of I[i].irac || []) if (sim(r.i, q) >= .6) return I[i].lv; return '' };
+  const seenBefore = (I, n, q) => { for (let i = 0; i < n; i++) for (const r of I[i].irac || []) if (sim(r.i, q) >= .42) return I[i].lv; return '' };
   const who = d => { const P = ((d.story || {}).quick || {}).people || []; return P.length ? P.map(p => short(p.name, 12)) : [...new Set(d.docs.flatMap(x => (x.parties || []).map(p => p.name)))].slice(0, 40) };
   const has = (o, p) => { const k = p.replace(/…$/, ''); return JSON.stringify(o).includes(k) };
 
@@ -48,18 +48,18 @@
     let h = '';
     if (g.cases.length > 1) h += `<div class="panel" style="margin-top:14px"><div class="ph">${esc(g.name)}的 ${g.cases.length} 件訴訟</div><div class="small muted" style="margin-bottom:6px">各自是獨立的案件，不是同一件的上下審。點一件就看那一件。</div><div class="ln-box">${g.cases.map(c => row(c, c.id === id)).join('')}</div></div>`;
     if (!I.length) return h + '<div class="empty">這個案件還沒有可整理的裁判內容</div>';
-    h += `<div class="panel"${g.cases.length > 1 ? '' : ' style="margin-top:14px"'}><div class="ph">這一件的審級</div>${P.length > 2 ? `<label class="whol">只看某位當事人<select id="who"><option value="">全部當事人</option>${P.map(p => `<option${p === me ? ' selected' : ''}>${esc(p)}</option>`).join('')}</select></label>` : ''}
+    h += `<div class="panel"${g.cases.length > 1 ? '' : ' style="margin-top:14px"'}><div class="ph">${us ? '這一件的程序階段' : '這一件的審級'}</div>${P.length > 2 ? `<label class="whol">只看某位當事人<select id="who"><option value="">全部當事人</option>${P.map(p => `<option${p === me ? ' selected' : ''}>${esc(p)}</option>`).join('')}</select></label>` : ''}
       <div class="stp-l">${I.map((x, i) => `<button data-in="${i}" class="${i === n ? 'on' : ''}"><span class="lv ${LVC(x.lv)}">${esc(x.lv)}</span><span class="b"><span class="dt">${esc(x.date || '尚無公開裁判')}</span><b>${esc(strip2(x.head || x.title, x.lv))}</b></span></button>`).join('')}</div></div>`;
     const x = I[n], all = x.irac || [], R = me ? all.filter(r => has(r, me)) : all;
     h += `<div class="panel" id="insb"><div class="ins ${LVC(x.lv)}" style="margin-top:2px"><div class="top2"><span class="lv ${LVC(x.lv)}">${esc(x.lv)}</span>${esc(x.date || '')}</div><div class="hd">${esc(x.head || '')}</div><div class="tt">${esc(x.title || '')}</div>${x.what ? `<div class="what">${esc(x.what)}</div>` : ''}`;
     if (me) { const p = (((d.story || {}).quick || {}).people || []).find(q => short(q.name, 12) === me); if (p) { REG.push(p); h += `<div class="res"><b>${esc(me)}的各審結果</b>${esc(p.result || '裁判未載')}<button class="ref" data-rf="${REG.length - 1}">原文</button></div>` } }
     if (x.result) h += `<div class="res"><b>${us ? '結果' : '主文'}</b>${esc(clean(x.result))}${refQ(x, 'rq')}</div>`;
-    if (all.length) h += `<div class="small muted" style="margin:14px 0 2px">${me ? `提到${esc(me)}的爭點有 ${R.length} 個（這一審共 ${all.length} 個）` : `這一審有 ${all.length} 個爭點`}，點爭點看理由</div>`;
+    if (all.length) h += `<div class="small muted" style="margin:14px 0 2px">${me ? `提到${esc(me)}的爭點有 ${R.length} 個（${us ? '這個階段' : '這一審'}共 ${all.length} 個）` : `${us ? '這個階段' : '這一審'}有 ${all.length} 個爭點`}，點爭點看理由</div>`;
     h += R.map(r => { const bf = seenBefore(I, n, r.i);
-      return `<details class="irx"><summary><span class="i">${strip(r.i, '爭點')}</span><span class="c">${strip(r.c, '結論')}</span></summary><div class="ir" style="border:0;padding-top:0">${bf ? `<div class="same">這個爭點在${esc(bf)}已經整理過，規則不重複，只看這一審怎麼判斷。</div>` : `<div class="rw"><b>規則</b><span>${strip(r.r, '規則')}</span></div>`}<div class="rw"><b>${us ? '內容' : '涵攝'}</b><span>${strip(r.a, '涵攝')}</span></div><div class="rw"><b>原文</b><span>「${esc(clean(r.q))}」${ref(r)}</span></div></div></details>` }).join('');
+      return `<details class="irx"><summary><span class="i">${strip(r.i, '爭點')}</span><span class="c">${strip(r.c, '結論')}</span></summary><div class="ir" style="border:0;padding-top:0">${bf ? `<details class="same"><summary>${esc(bf)}也處理過相近的爭點，這裡先看這一審怎麼判斷。點這裡看這一審引用的規則</summary><p>${strip(r.r, '規則')}</p></details>` : `<div class="rw"><b>規則</b><span>${strip(r.r, '規則')}</span></div>`}<div class="rw"><b>${us ? '內容' : '涵攝'}</b><span>${strip(r.a, '涵攝')}</span></div><div class="rw"><b>原文</b><span>「${esc(clean(r.q))}」${ref(r)}</span></div></div></details>` }).join('');
     if (x.parts) h += x.parts.map(pt => `<div class="ap${pt.k === '主文' ? ' m' : ''}"><b>${esc(pt.k)}</b>${pt.items.map(it => { REG.push(it); return `<span class="aq">${esc(clean(it.q))}<button class="ref" data-rf="${REG.length - 1}">原文</button></span>` }).join('')}</div>`).join('') + '<div class="credit">目前是程式節錄的原文，還沒有整理成爭點。</div>';
     const js = (x.jids || (x.jid ? [x.jid] : [])).map(j => d.docs.find(z => z.jid === j)).filter(Boolean);
-    if (js.length) h += `<div class="small muted" style="margin-top:14px">這一審的裁判全文</div>${js.map(z => `<button class="fulld" data-doc="${esc(z.jid)}">${esc(z.date)}　${esc(z.no)} ${esc(z.kind)}</button>`).join('')}`;
+    if (js.length) h += `<div class="small muted" style="margin-top:14px">${us ? '這個階段的文件全文' : '這一審的裁判全文'}</div>${js.map(z => `<button class="fulld" data-doc="${esc(z.jid)}">${esc(z.date)}　${esc(z.no)} ${esc(z.kind)}</button>`).join('')}`;
     return h + '</div></div>' + `<div class="src">每個結論都附原文。標「本文分析」的是推論，不是裁判記載。</div>`;
   };
   const strip2 = (s, lv) => (s || '').replace(new RegExp('^' + (lv || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[^：:]{0,8}[：:]\\s*'), '');
@@ -69,5 +69,18 @@
     $$('#tc [data-doc]').forEach(b => b.onclick = () => go('read', { id, jid: b.dataset.doc }));
   };
   function bindLines(id) { $$('[data-line]').forEach(b => b.onclick = e => { e.stopPropagation(); const t = b.dataset.line; if (t === id) return; const w = (cur()[1] || {}).who; if (id) { cur()[1] = { id: t, tab: 'ins', who: w }; render() } else go('case', { id: t, tab: 'ins' }) }) }
-  window.LINES = { groups, homeCard, bindLines, TYPE };
+  /* ── 庭期（司法院公開庭期表） ── */
+  let HR = null; const WK = '日一二三四五六';
+  const hear = async () => { if (!HR) try { HR = (await load('hearings')).L } catch (e) { HR = {} } return HR };
+  const today = () => { const t = new Date(); return t.getFullYear() * 1e4 + (t.getMonth() + 1) * 100 + t.getDate() };
+  function slots(id) { // 同一天同一案號開好幾個連線法庭：併成一筆，取最早的時間與法庭
+    const m = new Map(); for (const x of ((HR || {})[id] || {}).h || []) { if (+x.d8 < today()) continue; const k = x.d8 + x.no + x.kind; const o = m.get(k); o ? o.more.push(x) : m.set(k, { ...x, id, more: [] }) } return [...m.values()] }
+  const when = x => { const y = +x.d8.slice(0, 4), m = +x.d8.slice(4, 6), d = +x.d8.slice(6), n = Math.round((new Date(y, m - 1, d) - new Date(new Date().setHours(0, 0, 0, 0))) / 864e5); return { day: `${y - 1911}年${m}月${d}日`, wd: `週${WK[new Date(y, m - 1, d).getDay()]}`, hm: x.t.slice(0, 2) + ':' + x.t.slice(2), left: n === 0 ? '今天' : n === 1 ? '明天' : `${n} 天後` } };
+  const gcal = (x, t) => { const e = new Date(+x.d8.slice(0, 4), +x.d8.slice(4, 6) - 1, +x.d8.slice(6), +x.t.slice(0, 2) + 1, +x.t.slice(2)), p = n => String(n).padStart(2, '0'); return 'https://calendar.google.com/calendar/render?' + new URLSearchParams({ action: 'TEMPLATE', text: `${x.kind}：${t}`, dates: `${x.d8}T${x.t}00/${e.getFullYear()}${p(e.getMonth() + 1)}${p(e.getDate())}T${p(e.getHours())}${p(e.getMinutes())}00`, ctz: 'Asia/Taipei', location: `${x.court} ${x.room}`, details: `${x.no}（${x.div}股）。資料來自司法院公開庭期表，以開庭通知為準。` }) };
+  const slot = (x, t, inCase) => { const w = when(x); return `<div class="hr-i"><div class="hr-d"><b>${w.left}</b><span>${w.day}</span><span>${w.wd} ${w.hm}</span></div><div class="hr-t">${inCase ? '' : `<button data-case="${esc(x.id)}">${esc(t)}</button>`}<span>${esc(x.kind)}，${esc(x.court)}${esc(x.room)}，${esc(x.div)}股${x.more.length ? `，同日另有 ${x.more.length} 個連線法庭` : ''}</span><small>${esc(x.no)}</small><a href="${esc(gcal(x, t))}" target="_blank" rel="noopener">加入行事曆</a></div></div>` };
+  async function homeHear() { await hear(); const L = CASES.flatMap(c => slots(c.id).slice(0, 1).map(x => [x, c.t])).sort((a, b) => a[0].d8 + a[0].t > b[0].d8 + b[0].t ? 1 : -1).slice(0, 4); return L.length ? `<div class="sech"><h2>接下來的庭期</h2></div><div class="panel hr">${L.map(([x, t]) => slot(x, t)).join('')}</div>` : '' }
+  async function caseHear(id, t) { await hear(); const r = HR[id], L = slots(id), d = C[id]; if (!r || isUS(d)) return '';
+    const com = /^IPC.,[^,]*,商/.test(d.main || '');
+    return `<div class="panel hr"><div class="ph">庭期<span class="r mono" style="color:var(--ink3);font-weight:500">${esc(r.at)} 檢查</span></div>${L.map(x => slot(x, t, 1)).join('') || `<div class="small muted">${com ? '司法院公開庭期表目前沒有列出商業訴訟的庭期，所以這裡查不到，不代表沒有開庭。請看開庭通知。' : '公開庭期表目前沒有這件的庭期。'}</div>`}${L.length ? '<div class="credit">來自司法院公開庭期表，時間與法庭以開庭通知為準。</div>' : ''}</div>` }
+  window.LINES = { groups, homeCard, bindLines, TYPE, homeHear, caseHear };
 })();

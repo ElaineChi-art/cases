@@ -47,6 +47,7 @@ jobs:
           MM_KEY: ${{ secrets.MM_KEY }}
         run: |
           python3 build/parse.py
+          python3 build/hearing.py run >/dev/null 2>&1 || echo 庭期這次沒有更新
           python3 build/enc.py
       - name: 有變動才提交
         run: |

@@ -48,8 +48,8 @@
   TAB.map = async (d) => {
     const G = geoModel(d);
     return `<div class="bd-key" style="padding-top:12px">${Object.entries(SL).map(([k, v]) => `<span><s style="border-color:var(${v.v})"></s>${v.t}</span>`).join('')}<span><s class="d"></s>未經認定／另有說明</span></div>
-      <div class="gm" id="gm"><div class="hud"><span class="pill" id="gmn"></span><button class="pill all" id="gma">全案網絡</button></div><div class="hint" id="gmh">按下方 › 播放下一步・拖曳旋轉、兩指縮放</div></div>
-      <div class="stepbar" id="gsb"><button class="nv" data-g="-1" aria-label="上一步">‹</button><button class="cap" id="gsc"></button><button class="nv pri" data-g="1" aria-label="下一步">›</button></div>
+      <div class="gm" id="gm"><div class="hud"><span class="pill" id="gmn"></span><button class="pill all" id="gma">全案網絡</button></div><div class="hint" id="gmh">按「下一步」看下一個事件；拖曳旋轉，兩指縮放</div></div>
+      <div class="stepbar" id="gsb"><button class="nv" data-g="-1" >上一步</button><button class="cap" id="gsc"></button><button class="nv pri" data-g="1" >下一步</button></div>
       <div class="panel gml"><div class="ph">各國／地區在本案的角色</div><div id="gml"></div></div>
       <div class="src">${isUS(d) ? '全部內容為起訴書指控，被告在經證明有罪前推定無罪。' : '依判決認定事實繪製。'}國家依本案文件所載；圖磚 © OpenFreeMap、OpenStreetMap 貢獻者。</div>`;
   };
@@ -69,10 +69,10 @@
       R.step(s, G.steps.slice(0, idx));
       $('#gmn').textContent = `步驟 ${s.n}・${idx + 1}/${T}`; $('#gma').textContent = '全案網絡';
       const l0 = s.legs[0];
-      $('#gsc').innerHTML = `<span class="n" style="background:${col(l0.l)}">${s.n}</span><small>${esc(s.note.date || '')}</small><div class="t">${s.legs.map(x => `${esc(short(x.fa, 10))}${x.a ? `（${esc(x.a)}）` : ''} → ${esc(short(x.fb, 10))}${x.b ? `（${esc(x.b)}）` : ''}：${esc(x.l.t)}`).join('；')}</div>`;
+      $('#gsc').innerHTML = `<span class="n" style="background:${col(l0.l)}">${s.n}</span><small>${esc(s.note.date || '')}</small><div class="t">${s.legs.map(x => `${esc(short(x.fa, 10))}${x.a ? `（${esc(x.a)}）` : ''}對${esc(short(x.fb, 10))}${x.b ? `（${esc(x.b)}）` : ''}：${esc(x.l.t)}`).join('；')}</div>`;
       $('#gsb [data-g="-1"]').disabled = idx === 0; $('#gsb [data-g="1"]').disabled = idx === T - 1;
     };
-    const all = () => { mode = 'all'; R.all(G.steps); $('#gmn').textContent = `全案 ${G.used.length} 個國家／地區`; $('#gma').textContent = '回到步驟'; $('#gsc').innerHTML = `<small>全案網絡</small><div class="t">淡色線是全部步驟的軌跡；點國家看當地關係人，按 ‹ › 回到單一步驟</div>` };
+    const all = () => { mode = 'all'; R.all(G.steps); $('#gmn').textContent = `全案 ${G.used.length} 個國家／地區`; $('#gma').textContent = '回到步驟'; $('#gsc').innerHTML = `<small>全案網絡</small><div class="t">淡色線是全部步驟的軌跡；點國家看當地關係人，按「下一步」回到單一步驟</div>` };
     $$('#gsb [data-g]').forEach(b => b.onclick = () => { $('#gmh').style.opacity = 0; show(mode === 'all' ? idx : idx + +b.dataset.g) });
     $('#gsc').onclick = () => { if (mode === 'step') BOARD.noteSheet(id, G.M, G.steps[idx].n) };
     $('#gma').onclick = () => mode === 'all' ? show(idx) : all();
@@ -161,7 +161,7 @@
         if (legs.length) animate(legs);
         const dom = s.legs.filter(x => !(x.a && x.b && x.a !== x.b) && (x.a || x.b));
         dom.forEach((x, k) => { const c = x.a || x.b, el = document.createElement('div'); el.className = 'dl'; el.style.borderColor = el.style.color = slColor(x.l.sl);
-          el.textContent = `${c}境內：${short(x.fa, 8)} → ${short(x.fb, 8)}`; const m = new maplibregl.Marker({ element: el, anchor: 'top', offset: [0, 16 + k * 30] }).setLngLat(GEO[c]).addTo(map); m._dy = 16 + k * 30; pops.push(m) });
+          el.textContent = `${c}境內：${short(x.fa, 8)}對${short(x.fb, 8)}`; const m = new maplibregl.Marker({ element: el, anchor: 'top', offset: [0, 16 + k * 30] }).setLngLat(GEO[c]).addTo(map); m._dy = 16 + k * 30; pops.push(m) });
         fitPops();
         firstCall = false;
       },
@@ -196,7 +196,7 @@
       step(s, prev) { const cs = s.legs.flatMap(x => [x.a, x.b]).filter(Boolean); frame(cs.length > 1 ? cs : [...cs, ...cs]); gt.selectAll('*').remove(); gm.selectAll('*').remove();
         prev.forEach(p => p.legs.filter(x => x.a && x.b && x.a !== x.b).forEach(x => gt.append('path').attr('d', arcD(x.a, x.b)).attr('fill', 'none').attr('stroke', slColor(x.l.sl)).attr('stroke-width', 1.5).attr('opacity', .35)));
         s.legs.forEach((x, k) => { if (x.a && x.b && x.a !== x.b) gm.append('path').attr('d', arcD(x.a, x.b)).attr('fill', 'none').attr('stroke', slColor(x.l.sl)).attr('stroke-width', 3.5).attr('stroke-dasharray', x.l.dash ? '7 5' : null);
-          else { const c = x.a || x.b, [px, py] = proj(GEO[c]); gm.append('text').attr('x', px).attr('y', py + 24 + k * 18).attr('text-anchor', 'middle').attr('font-size', 12).attr('font-weight', 800).attr('fill', slColor(x.l.sl)).attr('paint-order', 'stroke').attr('stroke', 'var(--bg2)').attr('stroke-width', 3).text(`${c}境內：${short(x.fa, 8)} → ${short(x.fb, 8)}`) } });
+          else { const c = x.a || x.b, [px, py] = proj(GEO[c]); gm.append('text').attr('x', px).attr('y', py + 24 + k * 18).attr('text-anchor', 'middle').attr('font-size', 12).attr('font-weight', 800).attr('fill', slColor(x.l.sl)).attr('paint-order', 'stroke').attr('stroke', 'var(--bg2)').attr('stroke-width', 3).text(`${c}境內：${short(x.fa, 8)}對${short(x.fb, 8)}`) } });
         nodes(cs) },
       all(steps) { frame(G.used); gt.selectAll('*').remove(); gm.selectAll('*').remove(); steps.forEach(p => p.legs.filter(x => x.a && x.b && x.a !== x.b).forEach(x => gt.append('path').attr('d', arcD(x.a, x.b)).attr('fill', 'none').attr('stroke', slColor(x.l.sl)).attr('stroke-width', 2).attr('opacity', .7))); nodes([]) },
     };

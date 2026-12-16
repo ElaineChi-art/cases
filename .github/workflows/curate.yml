@@ -1,0 +1,42 @@
+name: curate
+# 深度整理（雲端）：新增追蹤完成後自動接手，不需要開著任何電腦。
+# 需要一個 secret：CLAUDE_CODE_OAUTH_TOKEN 或 ANTHROPIC_API_KEY；兩個都沒有就直接結束。
+concurrency: {group: curate, cancel-in-progress: false}
+on:
+  workflow_run:
+    workflows: [first, update]
+    types: [completed]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    env:
+      HAS: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' || secrets.ANTHROPIC_API_KEY != '' }}
+    steps:
+      - if: env.HAS == 'true'
+        uses: actions/checkout@v4
+      - if: env.HAS == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - if: env.HAS == 'true'
+        run: pip install -q cryptography pypdf pillow && npm i -g @anthropic-ai/claude-code >/dev/null
+      - if: env.HAS == 'true'
+        name: 整理並發布
+        env:
+          MM_KEY: ${{ secrets.MM_KEY }}
+          GAS_URL: ${{ secrets.GAS_URL }}
+          GAS_TOKEN: ${{ secrets.GAS_TOKEN }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CURATE_CLOUD: '1'
+        run: |
+          git config user.name "cases-bot"
+          git config user.email "cases-bot@users.noreply.github.com"
+          [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] || unset CLAUDE_CODE_OAUTH_TOKEN
+          [ -n "$ANTHROPIC_API_KEY" ] || unset ANTHROPIC_API_KEY
+          python3 build/enc.py --dec >/dev/null
+          python3 build/curate.py run >/dev/null 2>&1 && echo 完成 || { echo 失敗; exit 1; }

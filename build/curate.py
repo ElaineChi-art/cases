@@ -348,7 +348,10 @@ def run():
 def batch():
     git_sync()
     sh(['python3', 'build/gas_merge.py'])
-    S = sstate(); todo = plan(S); save_state(S)
+    S = sstate(); P = gas({'a': 'list'}).get('prog') or {}
+    me = 'cloud' if os.environ.get('CURATE_CLOUD') else 'mac'      # 雲端和本機不重複做同一件：對方一小時內正在做就讓開
+    todo = [x for x in plan(S) if not (P.get(x[0]['id'], {}).get('st') == 'cur' and time.time() * 1000 - P[x[0]['id']].get('at', 0) < 3600e3 and S.get(x[0]['id'], {}).get('mine') != me)]; save_state(S)
+    for x in todo: S.setdefault(x[0]['id'], {})['mine'] = me
     if not todo: log('沒有待深度整理的案件'); return False
     names = {c['id']: c.get('name', '') for c in gas({'a': 'list'}).get('cases', [])}
     for c, docs, old in todo:

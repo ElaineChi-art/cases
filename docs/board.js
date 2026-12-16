@@ -172,7 +172,7 @@
     return `<div class="bd-leg" id="bdl"><button data-s="" class="on">全部線索</button>${Object.entries(SL).filter(([k]) => cnt[k] || (k === 'proc' && hasV)).map(([k, v]) => `<button data-s="${k}"><i style="background:var(${v.v})"></i>${v.t}${cnt[k] ? ' ' + cnt[k] : ''}</button>`).join('')}</div>
       <div class="bd-key"><span><s></s>${M.us ? '起訴書明載（指控）' : '法院認定'}</span><span><s class="d"></s>${M.us ? '另有說明' : '主張／未經認定'}</span>${M.nodes.some(n => n.def) ? '<span><em></em>被告</span>' : ''}<span>點卡片看人物檔案・點線或圈碼看原文</span></div>
       <div class="bd" id="bd"></div>
-      ${M.steps.length ? `<div class="stepbar" id="sb"><button class="nv" data-g="-1" aria-label="上一步">‹</button><button class="cap" id="sbc"></button><button class="nv pri" data-g="1" aria-label="下一步">›</button></div>` : ''}
+      ${M.steps.length ? `<div class="stepbar" id="sb"><button class="nv" data-g="-1" >上一步</button><button class="cap" id="sbc"></button><button class="nv pri" data-g="1" >下一步</button></div>` : ''}
       <div class="src">${M.curated ? (M.us ? '全部內容為起訴書指控，被告在經證明有罪前推定無罪。' : '依判決認定事實繪製。') + '每一步的說明都已逐字比對原文；照片只用官方來源且授權明確者，其餘以姓氏字卡代替。' : '尚無人工整理：依主裁判抬頭列出當事人（原文欄位），之後每日自動更新。'}</div>`;
   };
   TABA.board = id => {
@@ -218,7 +218,7 @@
         lb.insertAdjacentHTML('beforeend', `<g class="lbl"><rect x="${x}" y="${y}" width="${w}" height="20" rx="10" style="stroke:var(${SL[r.l.sl].v})" stroke-width="1.2"/><text x="${x + w / 2}" y="${y + 14}" text-anchor="middle" font-size="12" font-weight="700" style="fill:var(${SL[r.l.sl].v})">${esc(t)}</text></g>`) }
       const cap = $('#sbc');
       if (cap) {
-        if (!N) cap.innerHTML = `<small>全案 ${M.steps.length} 步</small><div class="t">按 › 從 <b>①</b> 開始，一步一步看誰對誰做了什麼</div>`;
+        if (!N) cap.innerHTML = `<small>全案 ${M.steps.length} 步</small><div class="t">按「下一步」，依時間順序看誰對誰做了什麼</div>`;
         else { const nt = M.notes[N] || {}, sl = (M.links.find(l => l.n === N) || {}).sl || 'main'; cap.innerHTML = `<span class="n" style="background:var(${SL[sl].v})">${N}</span><small>${esc(nt.date || '')}　${step}/${M.steps.length}</small><div class="t">${esc(nt.text || '')}</div>` }
         $('#sb [data-g="-1"]').disabled = step === 0; $('#sb [data-g="1"]').disabled = step === M.steps.length;
       }
@@ -239,14 +239,14 @@
   function noteSheet(id, M, n) {
     const x = M.notes[n] || {}, ls = M.links.filter(l => l.n === n);
     REG.push(x);
-    sheet(`<div class="eyebrow">步驟 ${n}・${esc(x.date || '')}</div><h3 style="margin-top:6px">${ls.map(l => `<span class="stp" style="background:var(${SL[l.sl].v})">${n}</span>${esc(short(nm(M, l.from), 12))} → ${esc(short(nm(M, l.to), 12))}`).join('<br>')}</h3>
-      <div class="kv">${ls.map(l => `<span class="tag" style="background:var(${SL[l.sl].v});color:#0a0e13">${SL[l.sl].t}</span>${esc(l.t)}${l.dash ? '（虛線：未經法院認定或另有說明）' : ''}`).join('<br>')}</div>
-      <p>${esc(x.text || '')}</p>${x.q ? `<div class="quote">${esc(x.q)}</div><button class="lnk" data-rf="${REG.length - 1}">在原文中打開 ›</button>` : ''}
-      ${window.MAPOK && MAPOK(C[id]) ? `<button class="lnk" id="onmap" style="margin-left:16px">在地圖上看這一步 ›</button>` : ''}`);
+    sheet(`<div class="eyebrow">步驟 ${n}・${esc(x.date || '')}</div><h3 style="margin-top:6px">${ls.map(l => `<span class="stp" style="background:var(${SL[l.sl].v})">${n}</span>${esc(short(nm(M, l.from), 12))}${l.both ? '和' : '對'}${esc(short(nm(M, l.to), 12))}：${esc(l.t)}`).join('<br>')}</h3>
+      <div class="kv">${ls.map(l => `<span class="tag" style="background:var(${SL[l.sl].v});color:#0a0e13">${SL[l.sl].t}</span>${l.dash ? '（虛線：未經法院認定或另有說明）' : ''}`).join('<br>')}</div>
+      <p>${esc(x.text || '')}</p>${x.q ? `<div class="quote">${esc(x.q)}</div><button class="lnk" data-rf="${REG.length - 1}">在原文中打開</button>` : ''}
+      ${window.MAPOK && MAPOK(C[id]) ? `<button class="lnk" id="onmap" style="margin-left:16px">在地圖上看這一步</button>` : ''}`);
     const om = $('#onmap'); if (om) om.onclick = () => { closeSheet(); switchTab(id, 'map', { step: n }) };
   }
   function linkSheet(id, M, l) {
-    sheet(`<div class="eyebrow">${SL[l.sl].t}</div><h3 style="margin-top:6px">${esc(nm(M, l.from))} → ${esc(nm(M, l.to))}</h3><p>${esc(l.t)}</p><div class="credit">依主裁判抬頭當事人欄位排列；關係內容請讀裁判全文。</div><button class="lnk" id="rd2">讀主裁判全文 ›</button>`);
+    sheet(`<div class="eyebrow">${SL[l.sl].t}</div><h3 style="margin-top:6px">${esc(nm(M, l.from))}${l.both ? '和' : '對'}${esc(nm(M, l.to))}：${esc(l.t)}</h3><div class="credit">依主裁判抬頭當事人欄位排列；關係內容請讀裁判全文。</div><button class="lnk" id="rd2">讀主裁判全文</button>`);
     $('#rd2').onclick = () => { closeSheet(); go('read', { id, jid: C[id].main }) };
   }
   function dossier(id, M, nid) {
@@ -261,13 +261,13 @@
     if (n.sub) h += `<p style="font-size:14.5px;color:var(--ink2)">${esc(n.sub)}</p>`;
     if (gn && gn.role) { REG.push(gn); h += `<p style="font-size:14.5px;margin-top:8px">${esc(gn.role)}${gn.q ? `<button class="ref" data-rf="${REG.length - 1}">原文</button>` : ''}</p>` }
     if (n.verdict) { REG.push(n.verdict.it); h += `<div class="res" style="margin-top:10px"><b>${M.us ? '起訴／現況' : '各審結果'}</b>${esc(n.verdict.text)}<button class="ref" data-rf="${REG.length - 1}">原文</button></div>` }
-    if (rel.length) h += `<div class="eyebrow" style="margin:16px 0 4px">板上的關係（${rel.length}）</div><div class="rels">${rel.map(l => `<button data-bn="${l.n || ''}" data-bl="${l.i}">${l.n ? `<span class="stp" style="background:var(${SL[l.sl].v})">${l.n}</span>` : `<span class="stp" style="background:var(${SL[l.sl].v})">·</span>`}${l.from === nid ? '→ ' + esc(short(nm(M, l.to), 14)) : '← ' + esc(short(nm(M, l.from), 14))}　<span style="color:var(${SL[l.sl].v})">${esc(l.t)}</span></button>`).join('')}</div>`;
-    if (ge.length) h += `<div class="eyebrow" style="margin:16px 0 4px">判決／起訴書整理的全部關係（${ge.length}）</div><div class="rels">${ge.slice(0, 30).map((e, i) => { const o = g.nodes.find(x => x.id === (e.from === gn.id ? e.to : e.from)); return `<button data-ge="${i}">${e.from === gn.id ? '→' : '←'} <b>${esc(short(o ? o.label : '', 14))}</b>　<span style="color:var(${SL[storyOf((e.rel || '') + (e.amount || ''))].v})">${esc(e.rel || '')}</span>${e.amount ? '・' + esc(e.amount) : ''}</button>` }).join('')}</div>`;
+    if (rel.length) h += `<div class="eyebrow" style="margin:16px 0 4px">板上的關係（${rel.length}）</div><div class="rels">${rel.map(l => `<button data-bn="${l.n || ''}" data-bl="${l.i}">${l.n ? `<span class="stp" style="background:var(${SL[l.sl].v})">${l.n}</span>` : `<span class="stp" style="background:var(${SL[l.sl].v})">·</span>`}${esc(short(nm(M, l.from), 14))}對${esc(short(nm(M, l.to), 14))}：<span style="color:var(${SL[l.sl].v})">${esc(l.t)}</span></button>`).join('')}</div>`;
+    if (ge.length) h += `<div class="eyebrow" style="margin:16px 0 4px">判決／起訴書整理的全部關係（${ge.length}）</div><div class="rels">${ge.slice(0, 30).map((e, i) => { const o = g.nodes.find(x => x.id === (e.from === gn.id ? e.to : e.from)); return `<button data-ge="${i}">${e.from === gn.id ? '對' : '來自'}<b>${esc(short(o ? o.label : '', 14))}</b>：<span style="color:var(${SL[storyOf((e.rel || '') + (e.amount || ''))].v})">${esc(e.rel || '')}</span>${e.amount ? '・' + esc(e.amount) : ''}</button>` }).join('')}</div>`;
     h += photoCredit(ph);
     sheet(h);
     $$('#sheet [data-bn]').forEach(b => b.onclick = () => { const l = M.links[+b.dataset.bl]; l.n ? noteSheet(id, M, l.n) : linkSheet(id, M, l) });
     $$('#sheet [data-ge]').forEach(b => b.onclick = () => { const e = window.__ge[+b.dataset.ge]; REG.push(e); const a = g.nodes.find(x => x.id === e.from), z = g.nodes.find(x => x.id === e.to);
-      sheet(`<div class="eyebrow">${SL[storyOf((e.rel || '') + (e.amount || ''))].t}</div><h3 style="margin-top:6px">${esc(short(a && a.label, 16))} → ${esc(short(z && z.label, 16))}</h3><div class="kv">${esc(e.rel || '')}${e.amount ? '・<b>' + esc(e.amount) + '</b>' : ''}${e.date ? '・' + esc(e.date) : ''}${e.law ? '<br>' + esc(e.law) : ''}</div><div class="quote">${esc(e.q)}</div>${e.zh ? `<p style="font-size:14px;color:var(--ink2)">中譯：${esc(e.zh)}</p>` : ''}<button class="lnk" data-rf="${REG.length - 1}">在原文中打開 ›</button>`) });
+      sheet(`<div class="eyebrow">${SL[storyOf((e.rel || '') + (e.amount || ''))].t}</div><h3 style="margin-top:6px">${esc(short(a && a.label, 16))}對${esc(short(z && z.label, 16))}：${esc(e.rel || '')}</h3><div class="kv">${e.amount ? '・<b>' + esc(e.amount) + '</b>' : ''}${e.date ? '・' + esc(e.date) : ''}${e.law ? '<br>' + esc(e.law) : ''}</div><div class="quote">${esc(e.q)}</div>${e.zh ? `<p style="font-size:14px;color:var(--ink2)">中譯：${esc(e.zh)}</p>` : ''}<button class="lnk" data-rf="${REG.length - 1}">在原文中打開</button>`) });
   }
   window.BOARD.noteSheet = noteSheet;
 })();

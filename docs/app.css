@@ -315,3 +315,24 @@ details.more>.body{background:var(--panel);border:1px solid var(--line);border-t
 .pn{font-size:20px;line-height:1.35;font-weight:800;margin-bottom:4px}.pnote{padding:0 20px 6px;font-size:13.5px;line-height:1.7;color:var(--ink2)}
 .prep .steps li.ok i{background:var(--ok);border-color:var(--ok)}.prep .steps li.on i{border-color:var(--acc);border-top-color:transparent}
 @media (prefers-reduced-motion:reduce){.skel i,.skel b{animation:none}}
+
+/* 訴訟線與各審級 */
+.case.grp{cursor:default}.case.grp:active{transform:none}
+.ln-box{margin-top:8px}
+.ln-row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:11px 0;border-top:1px solid var(--line)}
+.ln-row:first-child{border-top:0}
+.ln-k{flex:none;width:50px;text-align:center;font-size:12px;font-weight:700;padding:3px 0;border-radius:6px;border:1px solid var(--line2);color:var(--ink2)}
+.ln-t{flex:1;min-width:0}.ln-t b{display:block;font-size:15px;line-height:1.45;font-weight:700}.ln-t small{display:block;font-size:12.5px;color:var(--ink2);line-height:1.5}
+.ln-s{flex:none;max-width:84px;text-align:right;font-size:12.5px;line-height:1.4;color:var(--ink2)}
+.ln-row.on .ln-t b,.ln-row.on .ln-s{color:var(--s-main)}.ln-row.on .ln-k{border-color:var(--s-main);color:var(--s-main)}
+.whol{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--ink2);margin-bottom:8px}
+.whol select{flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px solid var(--line2);background:var(--bg2)}
+.stp-l button{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;padding:11px 10px;border-radius:12px;border:1px solid transparent}
+.stp-l button.on{background:var(--panel2);border-color:var(--line2)}
+.stp-l .lv{flex:none;margin:2px 0 0}.stp-l .b{flex:1;min-width:0}.stp-l .dt{display:block;font-size:12.5px;color:var(--ink2)}.stp-l b{display:block;font-size:14.5px;line-height:1.55;font-weight:600}
+.irx{border-top:1px solid var(--line);padding:11px 0}.irx summary{list-style:none;cursor:pointer;display:block}.irx summary::-webkit-details-marker{display:none}
+.irx .i{display:block;font-size:15.5px;font-weight:800;line-height:1.55}.irx .c{display:block;font-size:14.5px;line-height:1.7;margin-top:4px}
+.irx .same{font-size:13px;color:var(--ink2);margin-top:8px;line-height:1.6}
+.fulld{display:block;width:100%;text-align:left;font-size:14px;font-weight:600;padding:9px 0;border-top:1px solid var(--line)}
+.bd-leg{flex-wrap:wrap}.flt{flex-wrap:wrap}
+.stepbar .nv{font-size:14px!important;font-weight:700;width:auto!important;min-width:64px;padding:0 8px;text-align:center}

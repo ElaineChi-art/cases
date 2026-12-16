@@ -170,11 +170,12 @@ A.add = async (a) => {
     if (h !== shown) { const op = new Set($$('.rc details[open]').map(d => d.dataset.id)); sr.innerHTML = h || (busy ? '<div class="skel"><i></i><b></b><b></b></div>' : ''); shown = h; $$('.rc details').forEach(d => { if (op.has(d.dataset.id)) d.open = true }); const dp = $('#deep'); if (dp) dp.onclick = () => run(true, true); L.forEach((c, i) => { const el = $$('.rc')[i]; $('.trk', el).onclick = () => c.mine ? go('case', { id: c.mine, tab: 'sum' }) : add(c, $('.trk', el)) }); window.__cs = Object.assign(window.__cs || {}, { L, at: performance.now(), busy, deep: st.deep }) }
     else if (window.__cs) Object.assign(window.__cs, { busy, deep: st.deep });
   };
-  async function run(deep, force) {
-    const v = q.value.trim(); sx.hidden = !v; if (v.length < 2) { seq++; shown = ''; return intro() }
+  const keep = v => LS.set('srec', [v, ...LS.get('srec', []).filter(x => x !== v)].slice(0, 6));
+  async function run(deep, force, auto) {
+    const v = q.value.trim(); if (deep && !force && P.deep && P.v === v && (P.run > 0 || !P.err)) { if (!auto) { q.blur(); keep(v) } return } sx.hidden = !v; if (v.length < 2) { seq++; shown = ''; return intro() }
     const id = ++seq, alive = () => id === seq && cur() === me, no = CS.isNo(v); window.__cs = { q: v, t0: performance.now(), L: [], busy: true };
-    if (deep) { q.blur(); LS.set('srec', [v, ...LS.get('srec', []).filter(x => x !== v)].slice(0, 6)) }
-    P = { run: 1, deep, ix: CS.local(v), us: [], tw: [] }; paint(id);
+    if (deep && !auto) { q.blur(); keep(v) }
+    P = { run: 1, deep, v, ix: CS.local(v), us: [], tw: [] }; paint(id);
     const done = () => { P.run--; paint(id) }, st = P, strong = () => st.ix[0] && st.ix[0].s >= 90;
     if (no) { const n = CS.N(v).replace(/[年度字第號]/g, ''); st.ix = (await CS.index(), CS.local(v)).concat([]); const hit = [...new Set(st.ix)].filter(c => c.s > 90); st.ix = hit; paint(id) }
     if (deep && !force && !no) { await Promise.race([CS.index(), new Promise(ok => setTimeout(ok, 1500))]); if (!alive()) return; st.ix = CS.local(v) }
@@ -193,7 +194,7 @@ A.add = async (a) => {
       go1().catch(e => { st.err = e.message; alive() && done() }) }
     done();
   }
-  let tm; q.oninput = () => { clearTimeout(tm); sx.hidden = !q.value; tm = setTimeout(() => run(false), 220) };
+  let tm; q.oninput = () => { clearTimeout(tm); sx.hidden = !q.value; tm = setTimeout(() => { run(false); if (q.value.trim().length > 2) tm = setTimeout(() => { if (cur() === me && !(((P.ix || [])[0] || {}).s >= 90)) run(true, false, true) }, 900) }, 220) };   // 停下來一秒就自動去法院查，不用按搜尋
   $('#sf').onsubmit = e => { e.preventDefault(); clearTimeout(tm); run(true) }; sx.onclick = () => { q.value = ''; sx.hidden = true; seq++; shown = ''; intro(); q.focus() };
   function card(c) {
     const im = Object.entries(c.img || {}), who = (c.p || []).filter(p => /被告|^$|受判決/.test(p[0])), lead = who.length ? who : c.p || [], pr = im.sort((a, b) => lead.findIndex(p => p[1] === a[0]) - lead.findIndex(p => p[1] === b[0]))[0] || (c.ph ? ['', { src: c.ph.src, by: c.ph.credit, lic: '', url: c.ph.url }] : null);

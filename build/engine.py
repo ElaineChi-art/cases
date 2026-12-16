@@ -340,7 +340,12 @@ def resolve(q, hints=None, emit=None, known=None, limit=3):
         if ct: f = [x for x in ki if norm(ct.group(1))[:2] in norm(x['title'])] or ki; ki = f
         cs = list(ex0.map(lambda c: card(c), cluster(ki, top=limit))) if ki else []
         return {'cards': [c for c in cs if c], 'byNo': True, 'total': r['total'], 'ms': int((time.time() - t0) * 1000)}
-    toks = [t for t in re.split(r'\s+', q0) if len(t) >= 2] or [q0]
+    toks = []
+    for t in re.split(r'\s+', q0):      # 「某甲告某乙」拆成兩個當事人
+        m = re.match(r'^([一-鿿]{2,8}?)(?:告上|控告|狀告|提告|告|訴|對)([一-鿿A-Za-z]{2,})$', t)
+        if m: toks += [m.group(1), m.group(2)]
+        elif len(t) >= 2: toks.append(t)
+    toks = toks or [q0]; tails = {}; exh = {}
     ex = cf.ThreadPoolExecutor(10); fn = ex.submit(lambda: news(q0)); jobs = {}; pool = {}; want = {}
     def add(items, w, names):
         for x in items:
@@ -350,7 +355,7 @@ def resolve(q, hints=None, emit=None, known=None, limit=3):
         want[n] = max(want.get(n, 0), w); add(it, w, [n])
         if extra and it:
             r2 = J.search(role_kw(n, extra), pages=1)
-            add(r2['items'], w + bon, [n])
+            add(r2['items'], w + bon, [n]); exh.setdefault(n, set()).update(key(x['jid']) for x in r2['items'])
         return len(it)
     F = []; names1 = []; TN = {}; both = set()
     nt_ = [t for t in toks if not TOPIC.match(t)] or toks
@@ -360,6 +365,7 @@ def resolve(q, hints=None, emit=None, known=None, limit=3):
         def chain(NC=NC, rest=rest):      # 三字名查得到就不再試兩字名（避免「高虹」這種假名）
             for j, (n, e) in enumerate(NC[:3]):
                 names1.append(n)
+                if len(e) >= 2 and not TOPIC.match(e): tails[n] = e
                 if role(n, e if len(e) >= 2 else (rest[0] if rest else ''), 6 - j): return
                 want.pop(n, None)
         F.append(ex.submit(chain))
@@ -371,8 +377,10 @@ def resolve(q, hints=None, emit=None, known=None, limit=3):
     def covers(c, nt=()):
         """打了幾個詞，就要每個詞都對得上這件案子：抬頭當事人、維基對到的本名、兩詞同時出現的裁判，或新聞標題把這個詞和當事人寫在一起"""
         if not c['hit']: return False
-        if len(nt_) < 2: return True
-        ks = {d['k'] for d in c['dk']}; ns = [p['name'] for p in c['p']]; un = 0
+        ks = {d['k'] for d in c['dk']}
+        if len(nt_) < 2:      # 「王大明外星人」：名字後面多打的字也要對得上，不能只靠同名
+            return any(n not in tails or ks & exh.get(n, set()) or norm(tails[n]) in norm(c['t'] + c['cause']) or any(norm(tails[n]) in norm(x['t']) and n in x['t'] for x in nt) for n in c['hit'])
+        ns = [p['name'] for p in c['p']]; un = 0
         for t in nt_[:3]:
             if any(same(n, x) for n in TN.get(t, [t]) for x in ns) or norm(t) in norm(c['t'] + c['cause']) or ks & both: continue
             if any(norm(t) in norm(x['t']) and any(len(n) >= 3 and CORP.sub('', n) in x['t'] for n in ns) for x in nt): continue
@@ -401,26 +409,28 @@ def resolve(q, hints=None, emit=None, known=None, limit=3):
         for x in pool.values(): by.setdefault(key(x['jid']), []).append(x)
         W0 = sorted(want, key=lambda n: -want[n]); g3 = sorted(by.values(), key=lambda g: -(weight(g) + max(x['s'] for x in g)))[:3]
         def pre():
-            fs = [ex.submit(card, {'ks': {key(g[0]['jid'])}, 'w': weight(g), 'items': g, 'his': []}, None, W0, True) for g in g3]; got = []
+            fs = [ex.submit(card, {'ks': {key(g[0]['jid'])}, 'w': weight(g), 'items': g, 'his': []}, None, W0, True) for g in g3]; got = []; tp0 = time.time()
             for f in cf.as_completed(fs):
                 try: c = f.result()
                 except Exception: continue
                 if c and covers(c) and not done:
-                    got.append(c); emit({'cards': merge(sorted(got, key=lambda c: -c['w'])), 'part': True})
+                    got.append(c)
+                    if not fs[0].done() and time.time() - tp0 < 2: continue      # 最像的那件還沒讀完就先等一下，免得先跳出不對的
+                    emit({'cards': merge(sorted(got, key=lambda c: -c['w'])), 'part': True})
         done = []; th = threading.Thread(target=pre, daemon=True); th.start()
     else: done = []
     cards = build(False); good = [c for c in cards if covers(c)]; done.append(1)
     if good and emit: emit({'cards': merge(good)[:limit], 'part': True})
     # 直接查人名沒有把握 → 看新聞在講誰
     nt = []
-    try: nt = fn.result(6)
+    try: nt = fn.result(1 if good and (len(nt_) > 1 or len(toks) == 1) else 6)
     except Exception as e: print('新聞', e, file=sys.stderr)
     qk = [t for t in toks]; rel = [x['t'] for x in nt if any(norm(t) in norm(x['t']) for t in qk)] or [x['t'] for x in nt[:20]]
     ppl = people_in(rel) if len(rel) >= 3 else []
     if not good and len(nt_) > 1: good = [c for c in cards if covers(c, nt)]
     new = [(n, s) for n, s in ppl if n not in want and not any(n in w or w in n for w in want if want[w] >= 5 and good)]
     direct = set(names1); tp = [t for t in toks if TOPIC.match(t)] and nt_ != toks      # 「李承翰 警察」：同名的人很多，又有事件線索 → 一併看新聞裡和他一起出現的當事人
-    if not solo and not good or (not solo and new and tp and new[0][1] >= .2) or (not solo and new and max(len(c['dk']) for c in good) < 2):
+    if not solo and not good or (not solo and new and tp and new[0][1] >= .2) or (not solo and new and len(nt_) < 2 and max(len(c['dk']) for c in good) < 2):
         FF = [ex.submit(role, n, nt_[0] if tp else '', 2 + 10 * s, 12 if tp else 4) for n, s in new[:4]]
         try: r = ft.result(5); add(r['items'], 0, [])
         except Exception: r = {'total': 0}
@@ -428,6 +438,7 @@ def resolve(q, hints=None, emit=None, known=None, limit=3):
     # 從新聞猜到的人名：同名的民事、本票案件很多，只有刑事、或同時對上兩個人，或裁判裡真的有這個詞才算
     def fit(c): return bool(set(c['hit']) & direct) or len(c['hit']) >= 2 or c['main'].split(',')[0][3:4] == 'M' or any(norm(q0) in norm(x.get('snip', '')) for x in pool.values() if key(x['jid']) in {d['k'] for d in c['dk']})
     ok = [c for c in cards if covers(c, nt) and fit(c)]
+    if len(nt_) > 1 and any(covers(c) for c in ok): ok = [c for c in ok if covers(c)]      # 有真正對上全部當事人的，就不列只靠新聞連起來的
     # 沒有任何當事人相符：只在「全文提到」而且篇幅集中時當作「可能相關」，否則老實說查不到
     if not ok and not solo and len(nt_) < 2:
         m = [c for c in cards if any(norm(q0) in norm(x.get('snip', '') + x['title']) for x in [pool[k] for k in pool if key(k) in {d['k'] for d in c['dk']}])]

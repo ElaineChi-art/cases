@@ -17,15 +17,15 @@ T = [
  ('輝達走私', LIAW), ('陳志 太子集團', CHEN), ('SBF', us(r'^(united states|u\.?s\.?a?).*bankman', 'S.D. New York')), ('孟晚舟', us(r'(huawei|meng)', 'E.D. New York')), ('Google 反壟斷', us(r'united states.*google', '(Columbia|E.D. Virginia)')),
  ('蘋果 Epic Games', us(r'epic games.*apple', '(California|Ninth|Supreme)')), ('幣安 趙長鵬', us(r'(zhao|binance)', '(Washington|Columbia)')), ('Mangione', us(r'united states.*mangione', 'New York')), ('馬斯克告OpenAI', us(r'musk.*(openai|altman)', 'California')),
  ('Supermicro Nvidia smuggling', LIAW), ('Chen Zhi Prince Group', CHEN), ('聯電 美光 營業秘密 美國', us(r'united microelectronics', 'California')), ('Bankman-Fried', us(r'^(united states|u\.?s\.?a?).*bankman', 'S.D. New York')), ('US v Google search', us(r'united states.*google', '(Columbia|E.D. Virginia)')),
- ('李白告杜甫侵權', NONE), ('asdkjhqwe', NONE), ('199年度火訴字第99999號', NONE)]
+ ('李白告杜甫侵權', NONE), ('asdkjhqwe', NONE), ('199年度火訴字第99999號', NONE),
+ ('王大明告外星人', NONE)]   # 原為保留題，截圖時看到答錯才修規則，所以改列調整組
 H = [
  ('小燈泡', tw('SLDM,105,重訴,9', 'TPHM,106,上重訴,14')), ('一銀盜領', tw('TPDM,105,訴,426', 'TPHM,106,上訴,593')), ('朱學恒強吻鍾沛君', tw('TPDM,112,侵訴,103')), ('張彥文', tw('TPDM,103,侵重訴,1', 'TPHM,105,侵上重訴,1')),
  ('炎亞倫 耀樂', tw('SLDM,112,訴,543', 'TPHM,113,上訴,4516')), ('洪仲丘', tw('TYDM,102,軍重訴,3')), ('鍾文智', tw('TPDM,104,金重訴,16')), ('RCA 工殤', tw('TPDV,95,重訴更一,4')), ('學甲槍擊', tw('TNDM,112,矚訴,1')),
  ('金地環保 瀚霖營造', tw('KSDV,111,建,76')), ('北車刺警', tw('TPDM,110,訴,509')), ('吹牛老爹', us(r'united states.*combs', 'S.D. New York')), ('郭文貴', us(r'united states.*(kwok|guo)', 'S.D. New York')),
- ('Elizabeth Holmes Theranos', us(r'(united states.*(holmes|balwani)|holmes)', '(N.D. California|Ninth)')), ('孫雯 霍楚', us(r'united states.*sun', 'E.D. New York')), ('王大明告外星人', NONE),
- # 第二批保留題（暱稱／縮寫／中文譯名／兩個對象）：規則改完後才加，答案取自維基百科引用字號與美國法院案號
+ ('Elizabeth Holmes Theranos', us(r'(united states.*(holmes|balwani)|holmes)', '(N.D. California|Ninth)')), ('孫雯 霍楚', us(r'united states.*sun', 'E.D. New York')),  # 第二批保留題（暱稱／縮寫／中文譯名／兩個對象）：規則改完後才加，答案取自維基百科引用字號與美國法院案號
  ('媽媽嘴 謝依涵', tw('SLDM,102,矚重訴,1')), ('台開案 趙建銘', tw('TPSM,110,台上,1342')), ('城中城大火', tw('TPSM,112,台上,4689')), ('矮子古茲曼', us(r'united states.*(guzman|zambada|beltran)', 'E.D. New York')), ('權道亨 Terra', us(r'united states.*kwon', 'S.D. New York')),
- ('馬多夫', us(r'(united states.*madoff|madoff)', 'S.D. New York')), ('Shkreli', us(r'united states.*shkreli', 'E.D. New York')), ('紐約時報 OpenAI', us(r'(new york times).*(microsoft|openai)', 'S.D. New York')), ('SEC 馬斯克', us(r'(securities and exchange|s\.?e\.?c).*(musk|tesla)', '(S.D. New York|Columbia)')), ('Assange', us(r'(united states.*assange)', '(Virginia|Mariana)'))]
+ ('馬多夫', us(r'(united states.*madoff|madoff)', 'S.D. New York')), ('Shkreli', us(r'united states.*shkreli', 'E.D. New York')), ('紐約時報 OpenAI', us(r'(new york times).*(microsoft|openai)', 'S.D. New York')), ('SEC 馬斯克', us(r'(securities and exchange|s\.?e\.?c).*(musk|tesla)', '(S.D. New York|Columbia)')), ('Assange', us(r'(united states.*assange)', '(Virginia|Mariana)')), ('陳小華控告月球旅行社', NONE), ('林大海 量子詐騙火星幣', NONE)]
 CH = os.path.join(ROOT, '_private', 'eval_chain.json')
 def chains():
     if os.path.exists(CH): return json.load(open(CH))

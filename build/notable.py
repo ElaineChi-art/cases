@@ -9,7 +9,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.ins
 import engine as E
 ST = os.environ.get('NOTABLE_STATE') or os.path.join(ROOT, 'raw', '_notable.json'); os.makedirs(os.path.dirname(ST), exist_ok=True)
 S = json.load(open(ST)) if os.path.exists(ST) else {}
-for k in ('cats', 'pages', 'tw', 'us', 'uspages', 'ext', 'img', 'vt'): S.setdefault(k, {})
+for k in ('cats', 'pages', 'tw', 'us', 'uspages', 'ext', 'img', 'vt', 'ct', 'cl'): S.setdefault(k, {})
 def save(): json.dump(S, open(ST + '.tmp', 'w'), ensure_ascii=False); os.replace(ST + '.tmp', ST)
 _last = [0]
 def api(host, **p):
@@ -220,6 +220,46 @@ def meta(daily):
 def lead(x):
     x = re.sub(r'^[^，。]{0,60}?(?:（[^）]*）)?[，,]?\s*(?:是|為|係|指)', '', x, count=1) if re.match(r'^[^，。]{0,60}(是|為|係|指)', x) else x
     return re.split(r'(?<=。)', x)[0][:90]
+# ── 重大案件索引：法院用字別標出來的大案（矚、金重訴、商訴、國審重訴、選訴、民營訴、智重訴…），近八年 ──
+BIGW = ('矚訴', '矚重訴', '矚易', '矚上訴', '矚上重訴', '矚上易', '金重訴', '金上重訴', '商訴', '國審重訴', '國審訴', '民營訴', '民營上', '智重訴', '選訴', '囑訴', '囑重訴', '國貿', '重訴')
+def court(daily, mins=float(os.environ.get('COURT_MIN', 150))):
+    """逐年、逐字別列出案號 → 查歷審 → 讀抬頭當事人。每天只補新的；慢慢來（同時 3 件），時間到就存檔，隔天接著做。"""
+    t0 = time.time(); R0 = Y - 1911; todo = {}; have = {k for r in S['ct'].values() if r for k in [d['k'] for d in r['dk']]}
+    for y in range(R0, R0 - (2 if daily and S['cl'] else 8), -1):
+        for w in BIGW:
+            if f'{y}{w}' in S['cl'] and y < R0 - 1: L = S['cl'][f'{y}{w}']
+            else:
+                try: its = E.J.search(no={'jud_year': str(y), 'jud_case': w, 'jud_no': ''}, sys_='M' if w == '重訴' else '', pages=25)['items']
+                except Exception as e: print('略過', y, w, repr(e)[:60]); continue
+                by = {}
+                for x in its:
+                    if x['jid'].split(',')[2] == w: by.setdefault(E.key(x['jid']), []).append({a: x[a] for a in ('jid', 'title', 'date', 'cause', 'kb')})
+                L = S['cl'][f'{y}{w}'] = {k: g[:6] for k, g in by.items()}; time.sleep(.4)
+            for k, g in L.items():
+                r = S['ct'].get(k); new = max(E.d8(x['jid']) for x in g)
+                if k not in have and (r is None and k not in S['ct'] or r and r.get('d', '') < new) or r and r.get('d', '') < new: todo[k] = g
+        save()
+    print('重大案件待整理', len(todo), '已有', sum(bool(x) for x in S['ct'].values()), flush=True); n = 0
+    def one(k):
+        if time.time() - t0 > mins * 60 or k in have: return
+        g = [dict(x, snip='') for x in todo[k]]
+        try: c = E.card(E.cluster(g, top=1)[0])
+        except Exception as e: print('略過', repr(e)[:80]); return
+        P = [p for p in (c or {}).get('p', []) if '○' not in p['name'] and not re.search(r'[A-Z]{0,2}\d{5,}|^代號|^[A-Z]男|^[A-Z]女', p['name'])]
+        if not P: S['ct'][k] = None; return
+        S['ct'][k] = dict(t=c['t'], p=[[p['role'], p['name']] for p in P[:8]], al=[x for x in c['al'] if '○' not in x and x not in [p['name'] for p in P[:8]]][:40], np=c['np'], y=c['y'], st=c['st'], main=c['main'], court=c['court'], no=c['no'], cause=c['cause'], tier=c['tier'], nd=c['nd'], dk=c['dk'][:40], d=max(E.d8(x['jid']) for x in g)); have.update(d['k'] for d in c['dk'])
+    with cf.ThreadPoolExecutor(3) as ex:
+        for _ in ex.map(one, sorted(todo, key=lambda k: (-int(k.split(',')[1]), k))):
+            n += 1
+            if n % 50 == 0: save(); print(n, sum(bool(x) for x in S['ct'].values()), round((time.time() - t0) / 60), '分', flush=True)
+    save()
+def out_court(known):
+    L = []; seen = set(known)
+    for k, r in sorted(S['ct'].items(), key=lambda kv: -len((kv[1] or {}).get('dk', []))):
+        ks = {k} | {d['k'] for d in r['dk'] if d['k']} if r else set()
+        if not r or ks & seen: continue
+        seen |= ks; L.append({'type': 'tw', 'id': 'k:' + r['main'], 't': r['t'], **{a: r[a] for a in ('p', 'al', 'np', 'y', 'st', 'main', 'court', 'no', 'cause', 'tier', 'nd')}, 'dk': [[d['c'], d['n'], d['k'], d['n_'], d['d']] for d in r['dk']], 'j': 1})
+    f = os.path.join(ROOT, 'docs', 'data', 'major.json'); json.dump({'at': time.strftime('%Y-%m-%d'), 'L': L}, open(f, 'w'), ensure_ascii=False, separators=(',', ':')); print('重大案件索引', len(L), '件', os.path.getsize(f) // 1024, 'KB')
 def out():
     L = []; seen = {}
     for t, r in S['tw'].items():
@@ -233,6 +273,7 @@ def out():
         al = [x for x in (o.get('r') or []) if len(x) <= 24][:14]; ext = S['ext'].get(t, '')
         e = {'type': 'tw', 'id': 'w:' + t, 't': re.sub(r'^(19|20)\d\d年(?=.{4})', '', per) if iscase else r['plain'], 'a': al + [per] + ([t] if t != per else []), 'd': lead(ext) if iscase else '', 'p': [[p['role'], p['name']] for p in r['p'][:8]], 'np': r['np'], 'y': r['y'], 'st': r['st'], 'main': r['main'], 'court': r['court'], 'no': r['no'], 'cause': r['cause'], 'dk': [[d['c'], d['n'], d['k'], d['n_'], d['d']] for d in r['dk']][:60], 'nd': r['nd'], 'img': img, 'u': 'https://zh.wikipedia.org/wiki/' + urllib.parse.quote(t.replace(' ', '_')), 'z': len(o['w']) // 1000}
         e['hit'] = (r.get('hit') or [])[:3]
+        if not iscase: e['t'] = E.plain_name([p for p in r['p'] if E.okname(p['name'])], r['cause'], r['main'].split(',')[0][3:4] == 'M')
         k = E.key(r['main']); ks = {k} | {d['k'] for d in r['dk'] if d['k']}
         dup = next((x for kk in ks for x in [seen.get(kk)] if x), None)
         if dup:      # 同一案件有多個條目：案件條目優先，其餘變成別名
@@ -254,8 +295,9 @@ def out():
         c = e.pop('_c', None)
         if c or (c is None and e['type'] == 'us'): e['c'] = 1      # 條目本身就是案件（不是人物或團體）：App 才能直接認定
         if e['type'] == 'tw': e['p'] = [x for x in e['p'] if E.okname(x[1])]; e['np'] = max(len(e['p']), e['np'] if len(e['p']) >= 8 else 0)
+    if S['ct']: out_court({d[2] for e in L if e['type'] == 'tw' for d in e['dk'] if d[2]})
     json.dump({'at': time.strftime('%Y-%m-%d'), 'L': L}, open(os.path.join(ROOT, 'docs', 'data', 'notable.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
     print('索引', len(L), '件；台灣', sum(e['type'] == 'tw' for e in L), '美國', sum(e['type'] == 'us' for e in L), '有照片', sum(bool(e['img']) for e in L), os.path.getsize(os.path.join(ROOT, 'docs', 'data', 'notable.json')) // 1024, 'KB')
 if __name__ == '__main__':
     d = '--daily' in sys.argv; a = [x for x in sys.argv[1:] if x[0] != '-'] or ['all']
-    for s in (['harvest', 'harvest_us', 'us', 'tw', 'meta', 'out'] if a[0] == 'all' else a): print('==', s, flush=True); {'harvest': harvest, 'tw': tw, 'harvest_us': harvest_us, 'us': us, 'meta': meta}[s](d) if s != 'out' else out()
+    for s in (['harvest', 'harvest_us', 'us', 'tw', 'meta', 'court', 'out'] if a[0] == 'all' else a): print('==', s, flush=True); {'harvest': harvest, 'tw': tw, 'harvest_us': harvest_us, 'us': us, 'meta': meta, 'court': court}[s](d) if s != 'out' else out()

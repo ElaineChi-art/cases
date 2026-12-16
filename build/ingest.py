@@ -31,7 +31,7 @@ def push(i, msg):
 def run(c, gas, log):
     import engine as E, fetch_tw as F
     i = c['id']; t0 = time.time(); el = lambda: round(time.time() - t0, 1); prog = lambda st, msg: (gas('prog', id=i, st=st, msg=msg), log(i, el(), st, msg))
-    threading.Thread(target=prog, args=('run', '你的 Mac 已接手，正在向法院抓全部審級的裁判'), daemon=True).start()
+    threading.Thread(target=prog, args=('run', '正在向法院抓全部審級的裁判'), daemon=True).start()
     with LK:
         ex = cf.ThreadPoolExecutor(5); sy = ex.submit(sync); d = os.path.join(REPO, 'raw', i)
         if c.get('type') == 'tw':

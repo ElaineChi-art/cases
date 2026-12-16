@@ -5,7 +5,8 @@ import sys, os, re, json, time, statistics as S
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, os.path.join(ROOT, 'build'))
 tw = lambda *k: ('tw', list(k)); us = lambda rx, ct: ('us', rx, ct); NONE = ('none',)
 LIAW = us(r'liaw', 'New York'); CHEN = us(r'(chen|zhi|prince|127,?271)', 'E.D. New York')
-T = [
+T = [('112傷訴19', tw('IPCV,112,商訴,19')), ('112年商訴19', tw('IPCV,112,商訴,19')), ('江明男', tw('TPDM,111,金重訴,17')), ('110金32 江明南', tw('TPDV,110,金,32')),
+ 
  ('京華城案', tw('TPDM,113,金訴,51')), ('柯文哲', tw('TPDM,113,金訴,51')), ('柯P 京華城', tw('TPDM,113,金訴,51')), ('京花城弊案', tw('TPDM,113,金訴,51')),
  ('高虹安助理費', tw('TPDM,112,矚重訴,1')), ('鄭捷', tw('PCDM,103,矚重訴,1', 'TPHM,104,矚上重訴,6')), ('太魯閣號出軌', tw('HLDM,110,原矚訴,1')), ('顏寬恒', tw('TCDM,112,訴,853')),
  ('黃子佼 性影像', tw('TPDM,113,矚易,1')), ('台積電2奈米洩密', tw('IPCM,114,刑國營訴,1')), ('大立光 先進光 營業秘密', tw('IPCV,102,民營訴,6')), ('國務機要費', tw('TPDM,97,金矚重訴,1', 'TPHM,98,矚上重訴,60', 'TPHM,99,矚上重更(一),3')),
@@ -41,7 +42,7 @@ def chains():
     json.dump(out, open(CH, 'w'), ensure_ascii=False); return out
 def ok(card, e, ch):
     if e[0] == 'tw': return card.get('type') == 'tw' and bool(set(card['keys']) & set(ch))
-    if e[0] == 'us': return card.get('type') == 'us' and bool(re.search(e[1], card['t_us'], re.I) and re.search(e[2], card['court'], re.I))
+    if e[0] == 'us': return card.get('type') == 'us' and bool(any(re.search(e[1], x, re.I) for x in [card['t_us']] + card['t_us'].split(' ; ')) and re.search(e[2], card['court'], re.I))
 def report(name, R):
     for g in ('T', 'H'):
         X = [r for r in R if r['g'] == g]; n = len(X)

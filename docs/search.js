@@ -1,6 +1,6 @@
 /* 案件搜尋：一個輸入框，什麼都能打。三層結果依序出現、自動合併，一個案件只有一張卡：
    ① 手機上的知名案件索引＋自己追蹤中的案件（立刻） ② 維基百科：暱稱、中英對照、照片（約 1 秒）
-   ③ 法院：司法院裁判書（由 Mac 代查，Mac 沒開就叫 GitHub 代班）、美國 CourtListener 案卷 */
+   ③ 法院：司法院裁判書（由背景服務代查，沒有回應就由雲端接手）、美國 CourtListener 案卷 */
 'use strict';
 const CS = (() => {
   const N = s => String(s || '').toLowerCase().replace(/臺/g, '台').replace(/恆/g, '恒').replace(/[兩二]奈米/g, '2奈米').replace(/[\s·．・,，。、「」『』（）()《》〈〉"'“”’\-–—_.!！?？:：/]/g, '');
@@ -19,6 +19,10 @@ const CS = (() => {
   const dice = (a, b) => { const A = grams(a), B = grams(b); if (!A.length || !B.length) return 0; const m = new Map(); A.forEach(x => m.set(x, (m.get(x) || 0) + 1)); let k = 0; B.forEach(x => { const c = m.get(x); if (c) { k++; m.set(x, c - 1) } }); return 2 * k / (A.length + B.length) };
   const ed1 = (a, b) => { if (Math.abs(a.length - b.length) > 1 || a === b) return a === b; let i = 0; while (i < a.length && a[i] === b[i]) i++; let j = 0; while (j < Math.min(a.length, b.length) - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++; return Math.max(a.length, b.length) - i - j <= 1 };
   let IX = null, IXP = null;
+  /* 112年度商訴字第19號、112商訴19、112年商訴19、１１２商訴１９、112-商訴-19，後面可以再打人名 */
+  function dno(q) { const t = q.normalize('NFKC').replace(/[\s\-_/．.,，]+/g, ''), L = [...t.matchAll(/(?:^|[^\d])(\d{2,3})年?度?((?:[一-鿿]|\([一二三四五六七八九十]+\)){1,14}?)(字?)第?(\d{1,6})號?(?!\d)/g)]; for (const m of L) { const w = m[2].replace(/.*(法院|分院|庭|地院|高院)/, '').replace(/^年度/, ''); if (+m[1] >= 70 && w && (m[3] || w.length <= 6)) return { y: m[1], w, n: String(+m[4]) } } return null }
+  const dkNo = s => { const m = String(s || '').normalize('NFKC').match(/(\d{2,3})年度?(.+?)字第(\d+)號/); return m ? m[1] + '|' + m[2] + '|' + +m[3] : '' };
+  const byNo = d => [...MY, ...(IX || [])].filter(e => (e.dk || []).some(x => dkNo(x[1]) === d.y + '|' + d.w + '|' + d.n)).map(e => ({ ...e, s: 99, via: 'ix' }));
   function prep(e) { const f = []; const add = (s, w) => { const n = N(s), b = bare(s); if (b.length > 1) f.push([b, w, n]) };
     add(e.t, 1); (e.a || []).forEach(a => add(a, .97)); (e.p || []).forEach((p, i) => { const nm = p[1].replace(/(股份有限公司|有限公司)$/, ''); add(nm, /被告|^$/.test(p[0]) ? (i < 3 ? .93 : .85) : .74) }); (e.hit || []).forEach(h => add(h, .9));
     e._f = f; e._b = N([e.t, (e.a || []).join(' '), e.d, e.cause, (e.p || []).map(p => p[1]).join(' '), e.court].join(' ')); e._z = Math.min(6, Math.log2(1 + (e.z || 0)) * .8 + Math.log2(1 + (e.nd || 0)) * .4); e._k = new Set((e.dk || []).map(d => d[2]).filter(Boolean)); return e }
@@ -39,7 +43,7 @@ const CS = (() => {
       else if (b.includes(n) && n.length >= 2) x = 70 + 18 * n.length / b.length;
       else if (n.includes(b) && b.length >= 2) { const rest = n.replace(b, ''), g = syn(rest), ok = !rest || e._b.includes(rest) || (g && g.some(y => e._b.includes(y))); x = b.length >= 3 || CJK.test(b) ? (ok ? 88 : b.length / n.length >= .5 ? 66 : 44) : 30 }
       else if (n.length >= 3 && b.length >= 3 && ed1(n, b)) x = CJK.test(n) && n.length === 3 && b.length === 3 ? 62 : 80;
-      else if (n.length >= 4) { const d = dice(n, b); if (d >= .5) x = 40 + 42 * d }
+      else if (n.length >= 4) { const d = dice(n, b); if (d >= (CJK.test(n) ? .5 : .8)) x = 40 + 42 * d }
       if (x * w > s) s = x * w;
     }
     if (T.length > 1) { let c = 0, nm = 0; for (const t of T) { const m = bare(t); if (!m) { c++; continue } if (e._f.some(([b]) => b === m || (m.length >= 2 && b.includes(m)) || (b.length >= 2 && m.includes(b) && b.length / m.length > .6) || (m.length >= 3 && b.length >= 3 && ed1(m, b)))) { c++; nm++ } else if (m.length >= 2 && e._b.includes(m)) c += .9; else { const g = syn(m); if (g && g.some(y => e._b.includes(N(y)))) c += .8 } }
@@ -47,7 +51,9 @@ const CS = (() => {
     else if (s < 60 && n.length >= 3 && e._b.includes(n)) s = Math.max(s, 60);
     return s ? s + e._z * (s >= 60 ? 1 : .3) : 0;
   }
-  function local(q) { const T = toks(q), R = []; for (const e of [...MY, ...(IX || [])]) { const s = score(q, T, e); if (s >= 52) R.push({ ...e, s: s + (e.mine ? 4 : 0), via: 'ix' }) } return R.sort((a, b) => b.s - a.s).slice(0, 8) }
+  /* 用相近的字找到的，要講明白 */
+  function typo(T, e) { const o = []; for (const t of T) { const m = bare(t); if (m.length < 3 || TOPIC.test(t) || e._b.includes(m) || e._f.some(([b]) => b.includes(m) || m.includes(b))) continue; const p = (e.p || []).map(p => p[1]).concat(e.a || [], e.t).find(x => bare(x).length >= 3 && ed1(m, bare(x))); if (p) o.push({ k: '', from: t, to: p }) } return o.length ? o : null }
+  function local(q) { const T = toks(q), R = []; for (const e of [...MY, ...(IX || [])]) { const s = score(q, T, e); if (s >= 52) R.push({ ...e, s: s + (e.mine ? 4 : 0), via: 'ix', fix: typo(T, e) }) } return R.sort((a, b) => b.s - a.s).slice(0, 8) }
 
   /* ── 維基百科（瀏覽器直接問，有 CORS） ── */
   const WC = new Map();
@@ -75,9 +81,9 @@ const CS = (() => {
   const LEGAL = /\b(inc|corp|corporation|company|co|ltd|llc|plc|the|lp)\b\.?/gi;
   const ORG = /\b(inc|corp|corporation|company|ltd|llc|plc|group|technologies|bank|exchange|holdings|foundation|platform|university|agency)\b|^(google|apple|openai|microsoft|nvidia|binance|huawei|tiktok|meta|amazon|tesla|ftx|coinbase|ripple)/i;
   /* Google 那端偶爾一次要等幾十秒：5 秒沒回就再問一次，先回來的算數 */
-  const gasH = (a, p, ms = 5000) => new Promise((ok, no) => { let n = 1, live = 1; const go1 = () => gas(a, p).then(ok, e => { if (!--live && n > 1) no(e); else if (n === 1) { n++; live++; go1() } }); go1(); setTimeout(() => { if (n === 1) { n++; live++; go1() } }, ms); setTimeout(() => no(new Error('等太久')), 25e3) });
+  const gasH = (a, p, ms = 5000, max = 25e3) => new Promise((ok, no) => { let n = 1, live = 1; const go1 = () => gas(a, p).then(ok, e => { if (!--live && n > 1) no(e); else if (n === 1) { n++; live++; go1() } }); go1(); setTimeout(() => { if (n === 1) { n++; live++; go1() } }, ms); setTimeout(() => no(new Error('等太久')), max) });
   async function usFind(q, w) {
-    const zh = CJK.test(q), T = toks(q).filter(t => !TOPIC.test(t)); let ids = [], page = {}; const qs = [], add = (n, x, w) => { if (qs.length < 8 && !qs.some(y => y.q === x)) qs.push({ n, q: x, w }) };
+    const zh = CJK.test(q), T = toks(q).filter(t => !TOPIC.test(t)); let ids = [], page = {}, slug = {}; const qs = [], add = (n, x, w) => { if (qs.length < 8 && !qs.some(y => y.q === x)) qs.push({ n, q: x, w }) };
     const last = n => ORG.test(n) ? n.replace(SFX, '').replace(/[,.]/g, '').trim() : n.split(' ').pop(), US = 'caseName:"United States v. ';
     const ent = [...new Set(w.en.map(t => noPar(t).replace(/^(Trial|Prosecution|Indictment|Arrest|Extradition case|Extradition|Killing) of /, '')))].filter(t => !/^(List|History|Criticism|Murder)/.test(t) && t.length < 60).slice(0, 4), caseT = ent.find(t => / v\.? /.test(t)), solo = ent.filter(t => !/ v\.? /.test(t)), anti = /反壟斷|壟斷|antitrust/i.test(q);
     if (caseT) add('case', 'caseName:(' + caseT.replace(/ v\.? /, ' ').replace(SFX, '').replace(/[^\w ]/g, ' ') + ')', 50);
@@ -93,10 +99,14 @@ const CS = (() => {
     if (!zh && T.length) { const x = T.join(' ').replace(/[^\w .'-]/g, ' '); if (!qs.length || / v\.? /i.test(q)) add(x, 'caseName:(' + x.replace(/\b(v|vs|us|usa)\b\.?/gi, ' ') + ')', 34); if (T.length === 1 && !solo.length) add(x, US + x + '"', 36); add(x, T.length > 1 ? '"' + x + '"' : x, 8) }
     if (!qs.length) return [];
     // 條目裡引用的法院案卷（最可靠）：順便知道「這個人就是這件案子的當事人」
-    const ext = w.en.length ? wapi('en.wikipedia.org', { action: 'query', titles: w.en.slice(0, 2).join('|'), redirects: 1, prop: 'extlinks|pageimages', elquery: 'www.courtlistener.com/docket', elprotocol: 'https', ellimit: 60, piprop: 'name', pilicense: 'free' }).then(j => { for (const p of (j.query || {}).pages || []) for (const l of p.extlinks || []) { const m = l.url.match(/docket\/(\d+)\//); if (m) { page[m[1]] = p; ids.push(m[1]) } } }).catch(() => { }) : null;
-    const A = gasH('us', { qs: qs.map(({ q }, i) => ({ n: 'q' + i, q })) }); await ext; ids = [...new Set(ids)];
-    const rs = await Promise.allSettled([A, ids.length ? gasH('us', { qs: ids.slice(0, 4).map(i => ({ n: 'id', q: 'docket_id:' + i })) }) : Promise.resolve({ G: [] })]);
-    const G = rs.flatMap(r => r.status === 'fulfilled' ? r.value.G || [] : []); if (!G.length && rs[0].status === 'rejected') throw rs[0].reason;
+    const ext = w.en.length ? wapi('en.wikipedia.org', { action: 'query', titles: w.en.slice(0, 2).join('|'), redirects: 1, prop: 'extlinks|pageimages', elquery: 'www.courtlistener.com/docket', elprotocol: 'https', ellimit: 60, piprop: 'name', pilicense: 'free' }).then(j => { for (const p of (j.query || {}).pages || []) for (const l of p.extlinks || []) { const m = l.url.match(/docket\/(\d+)\/(?:[\d/]*)([a-z][a-z0-9-]+)?/); if (m) { page[m[1]] = p; if (m[2]) slug[m[1]] = m[2]; ids.push(m[1]) } } }).catch(() => { }) : null;
+    const A = gasH('us', { qs: qs.map(({ q }, i) => ({ n: 'q' + i, q })) }, 4500, 12e3); await ext; ids = [...new Set(ids)];
+    const rs = await Promise.allSettled([A, ids.length ? gasH('us', { qs: ids.slice(0, 4).map(i => ({ n: 'id', q: 'docket_id:' + i })) }, 4500, 12e3) : Promise.resolve({ G: [] })]);
+    const G = rs.flatMap(r => r.status === 'fulfilled' ? r.value.G || [] : []); 
+    if (!G.length && rs[0].status === 'rejected') { // 美國法院資料庫沒回應：維基條目引用的案卷網址本身就有案名，先給這個
+      const nice = x => x.split('-').map(y => y === 'v' ? 'v.' : y.length < 3 && y !== 'us' ? y : y[0].toUpperCase() + y.slice(1)).join(' '), L = ids.filter(i => slug[i] && / v\. /.test(nice(slug[i])) && ent.concat(T).some(e => N(slug[i]).includes(N(last(e))))).slice(0, 2);
+      if (!L.length) throw new Error('down');
+      return L.map((i, k) => ({ type: 'us', id: 'u:' + i, t: nice(slug[i]), en: nice(slug[i]), a: [nice(slug[i])], d: '', why: '維基百科條目引用的法院案卷；法院資料庫目前沒有回應，細節加入後補上', p: nice(slug[i]).split(' v. ').map(x => ['', x]), np: 2, y: '', st: '', court: '', no: '', dk: [['CourtListener', nice(slug[i]), i, 0, '']], nd: 0, s: 72 - k * 4, via: 'cl' })) }
     const W8 = new Map(qs.map((x, i) => ['q' + i, x])), by = new Map();
     for (const g of G) { const tt = g.t.replace(/,? et al\.?/i, '').trim(), k = N(tt.replace(SFX, '')).replace('unitedstatesofamerica', 'unitedstates') + '|' + g.c.replace(/^.*(Court),? /, ''); const o = by.get(k) || { t_: tt, court: g.c, dk: [], n: 0, last: '', ids: 0, w: 0, qn: 0, by: new Set() }; if (!o.dk.some(d => d[2] === g.k)) o.dk.push([g.c, tt, g.k, g.n, g.d]); o.n += g.n; o.last = o.last > g.d ? o.last : g.d; if (ids.includes(g.k)) { o.ids++; o.pg = page[g.k] } for (const x of g.by || []) { const y = W8.get(x); if (y) { o.w = Math.max(o.w, y.w); o.qn++; o.by.add(y.q) } } by.set(k, o) }
     const want = new Set([...ent, ...two, ...T.filter(t => !CJK.test(t))].join(' ').toLowerCase().replace(SFX, '').match(/[a-z0-9]{2,}/g) || []);
@@ -121,7 +131,7 @@ const CS = (() => {
     const L = (i.extmetadata.LicenseShortName || {}).value || ''; if (!/^(cc0|cc[ -]by|public domain|pd)/i.test(L) || /nc|nd/i.test(L.replace(/^cc[ -]by/i, ''))) return null;
     return { name: c.pg.title, src: i.thumburl, lic: L, by: ((i.extmetadata.Artist || {}).value || '').replace(/<[^>]+>/g, '').slice(0, 60), url: i.descriptionurl } }
 
-  /* ── Mac 叫醒（ntfy 只送一個字母，不含查詢內容） ── */
+  /* ── 叫醒背景服務（ntfy 只送一個字母，不含查詢內容） ── */
   let MAC = 0, WK = 0, ES = null, TP = null;
   async function topic() { if (TP) return TP; const k = LS.get('k', null), key = await crypto.subtle.importKey('raw', kbytes(k), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']), g = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode('cases-wake')));
     return TP = 'cs' + btoa(String.fromCharCode(...g)).replace(/[+/=]/g, '').slice(0, 30) }
@@ -137,7 +147,7 @@ const CS = (() => {
     const r = rid(), t0 = Date.now(); let n = 0, kicked = false; wake(); await gasH('job', { q, hints, rid: r });
     const fb = setTimeout(() => { if (!macOn() && alive()) { kicked = true; gas('jkick').catch(() => { }); on({ slow: true }) } }, 3500);
     try { while (alive() && Date.now() - t0 < (kicked ? 150e3 : 60e3)) { const j = await gas('jget', { rid: r, n, wait: 12 }); if (j.n > n) { n = j.n; clearTimeout(fb); on({ cards: (j.r.cards || []).map(fromCourt), fin: j.fin, err: j.r.err }) } if (j.fin) return } if (alive()) on({ cards: null, fin: true, err: '法院系統這次沒有回應，可以再試一次' }) } finally { clearTimeout(fb) } }
-  const fromCourt = c => ({ type: 'tw', id: 'j:' + c.main, t: c.t, a: [], d: '', p: c.p.map(p => [p.role, p.name]), np: c.np, y: c.y, st: c.st, main: c.main, court: c.court, no: c.no, cause: c.cause, dk: c.dk.map(d => [d.c, d.n, d.k, d.n_, d.d]), nd: c.nd, hit: c.hit, news: c.news, weak: c.weak, s: c.weak ? 40 : 50 + Math.min(36, c.w * 1.2), via: 'jud' });
+  const fromCourt = c => ({ type: 'tw', id: 'j:' + c.main, t: c.t, a: [], d: '', p: c.p.map(p => [p.role, p.name]), np: c.np, y: c.y, st: c.st, main: c.main, court: c.court, no: c.no, cause: c.cause, dk: c.dk.map(d => [d.c, d.n, d.k, d.n_, d.d]), nd: c.nd, hit: c.hit, news: c.news, weak: c.weak, fix: c.fix, sib: c.sib, tier: c.tier, s: c.weak ? 40 : 50 + Math.min(36, c.w * 1.2), via: 'jud' });
 
   /* 合併：同一案件只留一張，索引（有常用案名、照片）優先 */
   const pw = c => new Set(((c.en || (c.a || []).find(x => / v\.? /.test(x)) || c.t).toLowerCase().replace(LEGAL, ' ').match(/[a-z0-9]{2,}/g) || []).filter(x => !/^(united|states|of|america|petitioner|respondent|appellant|appellee|et|al|in|re)$/.test(x)));
@@ -146,10 +156,10 @@ const CS = (() => {
     for (const c of L) if (c.type === 'tw' && c.via === 'jud') { const ks = new Set(keysOf(c)), e = [...MY, ...(IX || [])].find(x => x.type === 'tw' && [...x._k].some(k => ks.has(k))); if (e) { Object.assign(c, { t: e.t, d: e.d || c.d, img: e.img, ph: e.ph, u: e.u, mine: e.mine, ix: 1 }) } else if (w) { const df = c.p.filter(p => p[1].length >= 3 && /被告/.test(p[0]) && !/○/.test(p[1])), a = w.cases.find(x => TAIL.test(x.t) && (df.some(p => N(x.t).includes(N(p[1]))) || df.filter(p => N(x.s).includes(N(p[1]))).length >= 2));   // 同名不等於同案：條目標題有被告姓名，或摘要同時出現兩位被告才套用案名
       if (a && (c.hit || []).length) { c.sub = c.t; c.t = noPar(a.t); c.u = 'https://zh.wikipedia.org/wiki/' + encodeURIComponent(a.t) } } }
     for (const c of L.sort((a, b) => b.s - a.s)) { const ks = keysOf(c); let o = ks.map(k => M.get(k)).find(Boolean); if (!o && c.type === 'us') o = out.find(x => x.type === 'us' && (N(x.en || x.a?.[0] || x.t) === N(c.en || c.t) || (x.a || []).some(a => N(a) === N(c.en || c.t))) && x.court === c.court); if (!o && c.type === 'us') { const a = pw(c), app = x => /Circuit|Supreme|Appeals/i.test(x.court); if (a.size) o = out.find(x => x.type === 'us' && (app(x) !== app(c) || app(x)) && (b => b.size && ([...a].every(k => b.has(k)) || [...b].every(k => a.has(k))))(pw(x))); if (o && app(o) && !app(c)) Object.assign(o, { t: o.id[0] === 'e' ? o.t : c.t, en: c.en, court: c.court, a: c.a }); if (o) { o.dk = (o.dk || []).concat((c.dk || []).filter(d => !o.dk.some(x => x[2] === d[2]))); if (c.st > o.st) o.st = c.st } }   // 地院、上訴、最高法院是同一件
-      if (!o) o = out.find(x => x.t === c.t && x.type === c.type);
-      if (o) { o.s = Math.max(o.s, c.s); if (c.mine) Object.assign(o, { mine: c.mine, t: c.t }); if (c.type === 'tw' && c.via === 'jud' && o.via !== 'jud') { o.ok = 1; if (c.nd > (o.nd || 0)) { o.dk = c.dk; o.nd = c.nd; o.st = c.st; o.y = c.y } } if (!o.news && c.news) o.news = c.news; if (!o.img && c.img) o.img = c.img; if (!o.d && c.d) o.d = c.d; ks.forEach(k => M.set(k, o)) } else { out.push(c); ks.forEach(k => M.set(k, c)) } }
+      if (!o) o = out.find(x => x.t === c.t && x.type === c.type && (c.type === 'us' || !keysOf(x).length || !ks.length));   // 台灣案件：標題一樣、案號不同，就是不同訴訟
+      if (o) { o.s = Math.max(o.s, c.s); if (c.mine) Object.assign(o, { mine: c.mine, t: c.t }); if (c.type === 'tw' && c.via === 'jud' && o.via !== 'jud') { o.ok = 1; for (const f of ['main', 'court', 'no', 'cause', 'tier', 'hit', 'sib']) if (c[f] && (f === 'hit' || f === 'sib' || !o[f])) o[f] = c[f]; if (c.fix) o.fix = c.fix; if ((c.p || []).length > (o.p || []).length) { o.p = c.p; o.np = c.np } if (c.nd > (o.nd || 0)) { o.dk = c.dk; o.nd = c.nd; o.st = c.st; o.y = c.y } } if (!o.news && c.news) o.news = c.news; if (!o.img && c.img) o.img = c.img; if (!o.d && c.d) o.d = c.d; ks.forEach(k => M.set(k, o)) } else { out.push(c); ks.forEach(k => M.set(k, c)) } }
     return out.sort((a, b) => b.s - a.s) }
-  return { N, toks, index, mine, local, wiki, usFind, portrait, court, wake, macOn, merge, sleepEnd, CJK, TOPIC, keysOf, isNo: q => /\d{2,3}\s*年?度?\s*[一-鿿（）()]{1,10}?\s*字?\s*第?\s*\d{1,6}\s*號?\s*$/.test(q.trim()) };
+  return { N, toks, index, mine, local, wiki, usFind, portrait, court, wake, macOn, merge, sleepEnd, CJK, TOPIC, keysOf, isNo: q => !!dno(q), byNo: q => { const d = dno(q); return d ? byNo(d) : [] } };
 })();
 
 /* ── 畫面 ── */
@@ -162,11 +172,11 @@ A.add = async (a) => {
   CS.index().then(() => { if (cur() === me && q.value.trim().length > 1) run(false) }); CS.mine(); CS.wake(); intro(); if (a && a.q) { q.value = a.q; run(true) } else q.focus({ preventScroll: true });
   const bar = (t, busy) => { sb.innerHTML = t ? `<div class="sbar ${busy ? 'on' : ''}"><i></i><span>${esc(t)}</span></div>` : '' };
   const paint = (id, k) => {
-    if (id !== seq || cur() !== me) return; const st = P, all = CS.merge([...(st.ix || []), ...(st.us || []), ...(st.tw || [])].map(x => ({ ...x })), st.w);
-    const top = all[0] ? all[0].s : 0; let L = all.filter(c => c.s >= Math.max(44, top - 30)); if (top >= 90) L = L.filter((c, i) => !i || c.s >= top - 24); L = L.slice(0, top >= 84 ? 3 : 4); if (!L.length) L = all.filter(c => c.weak).slice(0, 2);
+    if (id !== seq || cur() !== me) return; const st = P, many = x => (x.tw || []).some(c => c.fix || c.sib || (c.hit || []).length) || CS.isNo(q.value), all = CS.merge([...(st.ix || []), ...(st.us || []), ...(st.tw || [])].map(x => ({ ...x })), st.w);
+    const top = all[0] ? all[0].s : 0; let L = all.filter(c => c.s >= Math.max(44, top - 30)); if (top >= 90) L = L.filter((c, i) => !i || c.s >= top - 24); L = L.slice(0, many(st) ? 6 : top >= 84 ? 3 : 4); if (many(st)) for (const c of all) if (L.length < 6 && c.sib && !c.weak && !L.includes(c)) L.push(c); if (!L.length) L = all.filter(c => c.weak).slice(0, 2);
     const busy = st.run > 0, v = q.value.trim();
-    if (st.deep || busy) bar(busy ? (L.length ? (st.slow ? 'Mac 沒開，改由雲端查法院，約 30–60 秒' : '繼續到法院系統核對…') : st.slow ? 'Mac 沒開，改由雲端查法院，約 30–60 秒' : '正在找…') : L.length ? (L.length > 1 ? `最可能是第一個。一個案件只列一次` : '') : '', busy); else bar('');
-    const h = L.map(card).join('') + (!busy && !L.length ? `<div class="empty"><b>找不到這個案件</b><br>${st.err ? esc(st.err) : st.deep ? '知名案件、司法院裁判書的當事人、美國法院案卷都查過了。可以換當事人全名或案號再試。<br>還在偵查、或依法不公開的案件，法院系統不會有資料。' : '按鍵盤的「搜尋」到法院系統查。'}</div>` : '') + ((!st.deep || st.sure) && L.length && !busy ? `<button class="smore" id="deep">不是這個？到法院系統找「${esc(v)}」</button>` : '');
+    if (st.deep || busy) bar(busy ? (L.length ? (st.slow ? '正在向法院系統查詢，第一次約 20 秒…' : '繼續到法院系統核對…') : st.slow ? '正在向法院系統查詢，第一次約 20 秒…' : '正在找…') : L.length ? (L.length > 1 ? L.some(c => c.sib) ? '同一事件的不同訴訟分開列，一件一張卡' : '最可能是第一個，一件一張卡' : '') : '', busy); else bar('');
+    const h = L.map(card).join('') + (!busy && !L.length ? `<div class="empty"><b>找不到這個案件</b><br>${st.err ? esc(st.err) : st.usErr ? '美國法院資料庫（CourtListener）現在沒有回應，所以這次查不到美國案卷，不代表沒有這個案件。請過一會再試。' : st.deep ? '知名案件、司法院裁判書的當事人、美國法院案卷都查過了。可以換當事人全名或案號再試。<br>還在偵查、或依法不公開的案件，法院系統不會有資料。' : '按鍵盤的「搜尋」到法院系統查。'}</div>` : '') + ((!st.deep || st.sure) && L.length && !busy ? `<button class="smore" id="deep">不是這個？到法院系統找「${esc(v)}」</button>` : '');
     if (h !== shown) { const op = new Set($$('.rc details[open]').map(d => d.dataset.id)); sr.innerHTML = h || (busy ? '<div class="skel"><i></i><b></b><b></b></div>' : ''); shown = h; $$('.rc details').forEach(d => { if (op.has(d.dataset.id)) d.open = true }); const dp = $('#deep'); if (dp) dp.onclick = () => run(true, true); L.forEach((c, i) => { const el = $$('.rc')[i]; $('.trk', el).onclick = () => c.mine ? go('case', { id: c.mine, tab: 'sum' }) : add(c, $('.trk', el)) }); window.__cs = Object.assign(window.__cs || {}, { L, at: performance.now(), busy, deep: st.deep }) }
     else if (window.__cs) Object.assign(window.__cs, { busy, deep: st.deep });
   };
@@ -176,8 +186,8 @@ A.add = async (a) => {
     const id = ++seq, alive = () => id === seq && cur() === me, no = CS.isNo(v); window.__cs = { q: v, t0: performance.now(), L: [], busy: true };
     if (deep && !auto) { q.blur(); keep(v) }
     P = { run: 1, deep, v, ix: CS.local(v), us: [], tw: [] }; paint(id);
-    const done = () => { P.run--; paint(id) }, st = P, strong = () => st.ix[0] && st.ix[0].s >= 90 && (st.ix[0].c || st.ix[0].mine);
-    if (no) { const n = CS.N(v).replace(/[年度字第號]/g, ''); st.ix = (await CS.index(), CS.local(v)).concat([]); const hit = [...new Set(st.ix)].filter(c => c.s > 90); st.ix = hit; paint(id) }
+    const done = () => { P.run--; paint(id) }, st = P, strong = () => st.ix[0] && st.ix[0].s >= 90 && (st.ix[0].c || st.ix[0].mine && !(st.ix[0].p || []).some(p => CS.N(p[1]) === CS.N(v)));   // 打的是人名、剛好是追蹤中案件的當事人：他可能還有別的訴訟，繼續查
+    if (no) { await CS.index(); if (!alive()) return; st.ix = CS.byNo(v); paint(id) }
     if (deep && !force && !no) { await Promise.race([CS.index(), new Promise(ok => setTimeout(ok, 1500))]); if (!alive()) return; st.ix = CS.local(v) }
     if ((!deep && (strong() || no)) || (deep && !force && !no && strong())) { st.sure = strong(); return done() }      // 索引已經很確定：不用再等法院；不對可以按「不是這個」
     st.run++; let wp = no ? Promise.resolve(null) : CS.wiki(v).catch(() => null);
@@ -186,7 +196,7 @@ A.add = async (a) => {
       const nm = [...new Set(w.tok.map(x => x.title.replace(/\s*[（(].*$/, '')).concat(w.people))].filter(n => n !== v); for (const n of nm.slice(0, 3)) for (const c of CS.local(n)) if (c.s >= 88 && !st.ix.some(x => x.id === c.id)) st.ix.push({ ...c, s: c.s - 6 }); const rest = CS.toks(v).filter(t => !CS.TOPIC.test(t));
       for (const x of w.cases.slice(0, 3)) for (const c of CS.local(x.t)) if (c.s >= 99 && !st.ix.some(y => y.id === c.id)) { const ok = rest.every(t => CS.N(x.s + x.t + x.r).includes(CS.N(t))); if (ok) st.ix.push({ ...c, s: c.s - 12 }) }
       st.ix.sort((a, b) => b.s - a.s); paint(id);
-      if (!(strong() && st.ix[0].type === 'tw') && (w.en.length || !CS.CJK.test(v))) { st.run++; CS.usFind(v, w).then(async L => { if (!alive()) return; st.us = L; paint(id); for (const c of L.slice(0, 2)) { const p = await CS.portrait(c).catch(() => null); if (p) { c.img = { [p.name]: p }; paint(id) } } }).catch(e => { st.err = st.err || '美國法院資料暫時連不上：' + e.message }).finally(() => alive() && done()) }
+      if (!(strong() && st.ix[0].type === 'tw') && (w.en.length || !CS.CJK.test(v))) { st.run++; CS.usFind(v, w).then(async L => { if (!alive()) return; st.us = L; paint(id); for (const c of L.slice(0, 2)) { const p = await CS.portrait(c).catch(() => null); if (p) { c.img = { [p.name]: p }; paint(id) } } }).catch(e => { st.usErr = 1 }).finally(() => alive() && done()) }
       done() });
     if (deep) { st.run++; const go1 = async () => { const w = await Promise.race([wp, new Promise(ok => setTimeout(() => ok(null), 900))]); if (!alive()) return;
         const latin = !CS.CJK.test(v); if (latin && w && w.en.length && !st.ix.some(c => c.type === 'tw' && c.s > 80)) return done();
@@ -199,11 +209,14 @@ A.add = async (a) => {
   function card(c) {
     const im = Object.entries(c.img || {}), who = (c.p || []).filter(p => /被告|^$|受判決/.test(p[0])), lead = who.length ? who : c.p || [], pr = im.sort((a, b) => lead.findIndex(p => p[1] === a[0]) - lead.findIndex(p => p[1] === b[0]))[0] || (c.ph ? ['', { src: c.ph.src, by: c.ph.credit, lic: '', url: c.ph.url }] : null);
     const UC = x => { const D = { California: '加州', 'New York': '紐約', Texas: '德州', Washington: '華盛頓州', Virginia: '維吉尼亞', Florida: '佛州', Illinois: '伊利諾', Pennsylvania: '賓州', Georgia: '喬治亞', Michigan: '密西根', Ohio: '俄亥俄', Missouri: '密蘇里', Wisconsin: '威斯康辛', 'North Carolina': '北卡', Massachusetts: '麻州', Delaware: '德拉瓦', 'New Jersey': '紐澤西', Columbia: '哥倫比亞特區', Connecticut: '康乃狄克', Nevada: '內華達', Arizona: '亞利桑那', Colorado: '科羅拉多', Maryland: '馬里蘭', Utah: '猶他', Oregon: '奧勒岡', Hawaii: '夏威夷' }, W = { N: '北', S: '南', E: '東', W: '西', C: '中', M: '中' }; let m; if (/Supreme Court of the United States/.test(x)) return '聯邦最高法院'; if (/Court of Appeals/.test(x)) return (m = x.match(/(\w+) Circuit/)) ? `聯邦${({ First: '第一', Second: '第二', Third: '第三', Fourth: '第四', Fifth: '第五', Sixth: '第六', Seventh: '第七', Eighth: '第八', Ninth: '第九', Tenth: '第十', Eleventh: '第十一', Federal: '' })[m[1]] ?? m[1]}巡迴上訴法院` : '聯邦上訴法院'; m = x.match(/District Court,(?: ([NSEWCM])\.D\.)?(?: ?(?:D\.|District of))? ?(.+)$/); return m ? `${D[m[2].trim()] || m[2].trim()}${m[1] ? W[m[1]] + '區' : ''}聯邦地院` : x };
-    const s0 = n => n.replace(/(股份有限公司|有限公司)$/, ''), civ = c.type === 'tw' && c.main && c.main.split(',')[0][3] !== 'M', pl = (c.p || []).filter(p => /^(原告|上訴人|聲請人|再審原告|自訴人)/.test(p[0])), df = (c.p || []).filter(p => /^(被告|被上訴人|相對人|再審被告)/.test(p[0]));
+    const s0 = n => n.replace(/(股份有限公司|有限公司)$/, '').replace(/^英屬[一-鿿]{2,6}群島商/, '').replace(/^(財團法人)?證券投資人及期貨交易人保護中心$/, '投保中心'), civ = c.type === 'tw' && c.main && c.main.split(',')[0][3] !== 'M', pl = (c.p || []).filter(p => /^(原告|上訴人|聲請人|再審原告|自訴人)/.test(p[0])), df = (c.p || []).filter(p => /^(被告|被上訴人|相對人|再審被告)/.test(p[0]));
     const ppl = c.type === 'us' ? [c.en && c.en !== c.t ? c.en : (c.a || []).find(x => / v\. /.test(x) && x !== c.t) || '', c.court ? UC(c.court) : ''].filter(Boolean).join('・') : civ && pl.length && df.length ? `${s0(pl[0][1])} 對 ${s0(df[0][1])}` : lead.slice(0, 3).map(p => s0(p[1])).join('、') + (c.np > 3 ? ` 等 ${c.np} 人` : '');
+    const tw = c.type !== 'us', no1 = tw && (c.no ? ((c.court || '').includes(c.no) ? c.court : `${c.court || ''} ${c.no}`) : (d0 => d0 ? `${d0[0]} ${d0[1]}` : '')((c.dk || [])[0])).trim(), kd = tw ? [c.cause, c.tier ? c.tier.replace(/法院$/, '') + '案號' : ''].filter(Boolean).join('・') : '';
+    const tk = CS.toks(q.value).map(CS.N), me1 = (c.p || []).filter(p => p[0] && ((c.hit || []).some(h => CS.N(h) === CS.N(p[1])) || tk.some(t => t.length > 1 && CS.N(p[1]) === t))).slice(0, 2).map(p => `${s0(p[1])}在這件是${/被告/.test(p[0]) ? '被告' : /原告/.test(p[0]) ? '原告' : p[0]}`).join('、');
+    const fx = (c.fix || []).map(f => `以「${f.to}」搜尋，你輸入的是「${f.from}」`).join('；'), sb1 = c.sib ? `和 ${c.sib.court.replace(/^臺灣/, '')} ${c.sib.no} 是不同訴訟，當事人有重疊（${c.sib.who.join('、')}${c.sib.n > c.sib.who.length ? `等 ${c.sib.n} 位` : ''}）` : '';
     const ini = (lead[0] || ['', c.t])[1], dk = [...(c.dk || [])].sort((a, b) => b[4] > a[4] ? 1 : -1), d = c.d || (c.sub || ''), id = esc(c.id);
     const minor = x => c.type === 'tw' && /年度(聲|抗|台抗|偵|審裁|補|司|救|促|全|附民|重附民|審附民|台聲|執|科控|刑補|國審強處|金附民|原附民|侵附民|簡附民|限出|訴訟參與|撤緩|毒抗|侵聲|訴聲)/.test(x[1]), sm0 = dk.filter(minor), big = sm0.length === dk.length ? dk : dk.filter(x => !minor(x)), sm = sm0.length === dk.length ? [] : sm0, row = x => `<div><b>${esc(c.type === 'us' ? UC(x[0]) : x[0].replace(/^臺灣/, ''))}</b><span>${esc(x[1])}</span></div>`;
-    return `<article class="rc${c.mine ? ' mine' : ''}"><div class="rh">${pr ? `<img class="pt" src="${esc(pr[1].src)}" alt="${esc(pr[0])}" loading="lazy" referrerpolicy="no-referrer">` : `<span class="pt ph">${esc(initial(ini))}</span>`}<div class="rt"><h3>${esc(c.t)}</h3><div class="rm"><span>${c.type === 'us' ? '美國' : '台灣'}</span>${c.y ? `<span>${esc(c.y)}</span>` : ''}${c.st ? `<span>${esc(c.st)}</span>` : ''}</div></div></div>${d ? `<p class="rd">${esc(d)}</p>` : ''}${ppl ? `<p class="rp">${esc(ppl)}</p>` : ''}${c.why ? `<p class="rp">${esc(c.why)}</p>` : ''}${c.weak ? '<p class="rw">只在裁判內文提到，不是當事人，可能不是你要的</p>' : ''}
+    return `<article class="rc${c.mine ? ' mine' : ''}"><div class="rh">${pr ? `<img class="pt" src="${esc(pr[1].src)}" alt="${esc(pr[0])}" loading="lazy" referrerpolicy="no-referrer">` : `<span class="pt ph">${esc(initial(ini))}</span>`}<div class="rt"><h3>${esc(c.t)}</h3><div class="rm"><span>${c.type === 'us' ? '美國' : '台灣'}</span>${c.y ? `<span>${esc(c.y)}</span>` : ''}${c.st ? `<span>${esc(c.st)}</span>` : ''}</div></div></div>${fx ? `<p class="rp" style="color:var(--acc);font-weight:600">${esc(fx)}</p>` : ''}${d ? `<p class="rd">${esc(d)}</p>` : ''}${no1 ? `<p class="rp" style="color:var(--ink);font-weight:600">${esc(no1)}</p>` : ''}${kd || me1 ? `<p class="rp">${esc([kd, me1].filter(Boolean).join('・'))}</p>` : ''}${ppl ? `<p class="rp">${esc(ppl)}</p>` : ''}${c.why ? `<p class="rp">${esc(c.why)}</p>` : ''}${sb1 ? `<p class="rw">${esc(sb1)}</p>` : ''}${c.weak ? '<p class="rw">只在裁判內文提到，不是當事人，可能不是你要的</p>' : ''}
       <div class="ra"><details data-id="${id}"><summary>${c.type === 'us' ? `案卷 ${dk.length}` : `各審案號 ${big.length}${sm.length ? `<em>＋附隨裁定 ${sm.length}</em>` : ''}`}</summary><div class="dkl">${big.slice(0, 40).map(row).join('')}${sm.length ? `<p class="dkh">附隨裁定（羈押、限制出境、參與沒收等，同一案件）</p>${sm.slice(0, 40).map(row).join('')}` : ''}${c.u ? `<a href="${esc(c.u)}" target="_blank" rel="noopener">簡介來源：維基百科（CC BY-SA）</a>` : ''}${(c.news || []).map(n => `<a href="${esc(n.u)}" target="_blank" rel="noopener">新聞：${esc(n.t)}</a>`).join('')}<small>案號來源：${c.type === 'us' ? 'CourtListener（RECAP）' : '司法院裁判書系統的歷審清單，不是用姓名湊的'}</small></div></details><button class="trk" type="button">${c.mine ? '打開' : '追蹤'}</button></div>${pr ? `<a class="cr" href="${esc(pr[1].url || '#')}" target="_blank" rel="noopener">照片：${esc([pr[0], pr[1].by, pr[1].lic].filter(Boolean).join('・'))}</a>` : ''}</article>` }
   async function add(c, b) {
     b.disabled = true; b.textContent = '加入中'; try { CS.wake(); const kws = [...new Set([c.t.replace(/(案件|事件|案)$/, ''), ...(c.p || []).filter(p => /被告|^$/.test(p[0])).slice(0, 2).map(p => p[1].replace(/(股份有限公司|有限公司)$/, ''))])].filter(x => x.length >= 2 && x.length <= 14).slice(0, 4);

@@ -45,7 +45,7 @@ def do_add(j):
     import ingest
     try: ingest.run(j['c'], gas, log)
     except Exception as e:
-        traceback.print_exc(); gas('prog', id=j['c']['id'], st='err', msg='Mac 這次沒整理成功，改由雲端接手'); gas('kickfirst')
+        traceback.print_exc(); gas('prog', id=j['c']['id'], st='err', msg='這次沒整理成功，正在由雲端接手'); gas('kickfirst')
 def topic():
     k = rd('~/Library/Kaoshi/cases-key.txt'); key = base64.urlsafe_b64decode(k + '=' * (-len(k) % 4))
     return 'cs' + base64.urlsafe_b64encode(hmac.new(key, b'cases-wake', hashlib.sha256).digest()).decode().replace('-', '').replace('_', '')[:30]

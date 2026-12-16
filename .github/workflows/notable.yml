@@ -1,0 +1,47 @@
+name: notable
+# 知名案件索引：App 打字立刻出現的那一層。每天更新；來源＝維基百科、司法院裁判書系統、CourtListener（全部公開）
+concurrency: {group: notable, cancel-in-progress: false}
+on:
+  schedule:
+    - cron: '10 18 * * *'   # 台灣時間每天 02:10（法院系統離峰）
+  workflow_dispatch:
+    inputs:
+      full: {description: '重建全部', default: ''}
+      steps: {description: '只跑這些步驟', default: ''}
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/cache/restore@v4
+        with:
+          path: raw/_notable.json
+          key: notable-${{ github.run_id }}
+          restore-keys: notable-
+      - run: pip install -q cryptography
+      - run: timeout 19000 python3 -u build/notable.py ${{ inputs.steps || 'all' }} ${{ (github.event_name == 'schedule' && '--daily') || '' }}
+      - if: always()
+        run: python3 build/notable.py out
+      - if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: raw/_notable.json
+          key: notable-${{ github.run_id }}
+      - name: 加密並存回
+        if: always()
+        env:
+          MM_KEY: ${{ secrets.MM_KEY }}
+        run: |
+          python3 build/enc.py
+          git config user.name "cases-bot"; git config user.email "cases-bot@users.noreply.github.com"
+          git add docs/data/notable.enc docs/data/notable.enc.sha
+          git diff --cached --quiet && exit 0
+          git commit -qm "知名案件索引 $(date -u +%F)"
+          git stash -q -u || true
+          for i in 1 2 3 4; do git pull -q --rebase -X theirs && git push -q && exit 0; sleep $((i*5)); done; exit 1

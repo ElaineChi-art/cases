@@ -1,5 +1,5 @@
 name: search
-# App 裡「追蹤台灣案件」的即時搜尋：由 GAS 透過雲端鬧鐘叫醒，讀佇列、查司法院裁判書系統、把結果交回 GAS
+# App 搜尋的備援：平常由她的 Mac（build/mac_worker.py）代查；Mac 沒回應時才由 GAS 叫醒這裡。做完佇列、再等 1 分鐘就結束，不常駐
 concurrency: {group: search, cancel-in-progress: false}
 on:
   workflow_dispatch:
@@ -16,4 +16,4 @@ jobs:
         env:
           GAS_URL: ${{ secrets.GAS_URL }}
           GAS_TOKEN: ${{ secrets.GAS_TOKEN }}
-        run: python3 build/tw_search.py
+        run: python3 build/mac_worker.py once

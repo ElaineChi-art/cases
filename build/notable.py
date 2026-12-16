@@ -9,7 +9,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.ins
 import engine as E
 ST = os.environ.get('NOTABLE_STATE') or os.path.join(ROOT, 'raw', '_notable.json'); os.makedirs(os.path.dirname(ST), exist_ok=True)
 S = json.load(open(ST)) if os.path.exists(ST) else {}
-for k in ('cats', 'pages', 'tw', 'us', 'uspages', 'ext', 'img'): S.setdefault(k, {})
+for k in ('cats', 'pages', 'tw', 'us', 'uspages', 'ext', 'img', 'vt'): S.setdefault(k, {})
 def save(): json.dump(S, open(ST + '.tmp', 'w'), ensure_ascii=False); os.replace(ST + '.tmp', ST)
 _last = [0]
 def api(host, **p):
@@ -142,6 +142,14 @@ def harvest_us(daily):
     for c in cats: m = members(EN, c); print(c, len(m), flush=True); T += m
     T = sorted({t for t in T if re.search(r' v\. |prosecution|indictment|litigation|trial|case|scandal', t, re.I) and not re.search(r'^(List|Category|Template)', t)})
     print('美國條目', len(T)); content(EN, [t for t in T if t not in S['uspages']], S['uspages'])
+THING = re.compile(r'\b(i?phones?|cellphone|cellular|devices?|premises|accounts?|e-?mail|information associated|search (of|warrant)|real property|vehicle|parcel|contents of|located at|currency|funds|assets|computer|residence|lexus|one|two|three|four|approximately|more or less)\b|@|\$[\d,]|\d{3}-\d{4}', re.I)
+def okd(name, d):
+    """案卷真的是條目講的那件：不是搜索票、扣押物、破產案，案名也不能多出一大串不相干的字"""
+    w, t = W(name), W(d['t'])
+    if THING.search(d['t']) and not THING.search(name): return False
+    if 'Bankr' in d['c'] and not re.match(r'in re', name, re.I): return False
+    if ' v. ' in name and not re.search(r' v\.? ', d['t']): return False
+    return w <= t and len(t - w) <= max(4, 2 * len(w))
 def resolve_us(t):
     o = S['uspages'][t]; w = o.get('w', ''); full = re.search(r"\|\s*(?:name|fullname|full_name|court_case)\s*=\s*([^\n|]+ v\.? [^\n|]+)", plain(w)); name = t if ' v. ' in t else (full.group(1).strip() if full else '')
     if not name:
@@ -151,6 +159,7 @@ def resolve_us(t):
     if not want: return None
     ds = [d for d in cl_feed('caseName:(' + re.sub(r'[^\w\s]', ' ', re.sub(r'\bv\b\.?|United States( of America)?|\bet al\b', ' ', name)) + ')')]
     ids = set(re.findall(r'courtlistener\.com/docket/(\d+)', w))
+    ds = [d for d in ds if d['k'] in ids or okd(name, d)]
     good = [d for d in ds if d['k'] in ids or (want <= W(d['t']) and ('United States' not in name or d['t'].lower().startswith('united states') or ' v. united states' in d['t'].lower()))]
     if not good: return None
     good.sort(key=lambda d: (d['k'] not in ids, 'Bankr' in d['c'], -d['n_']))
@@ -166,6 +175,11 @@ def us(daily):
 # ── 簡介與照片 ──
 LIC = re.compile(r'^(cc0|cc[ -]by([ -]sa)?[ -][\d.]+|public domain|pd|attribution|gfdl|ogdl|政府資料開放)', re.I)
 def meta(daily):
+    # 條目名一律換成台灣用字
+    tt = [t for t in [S['uspages'][u].get('ll') for u, r in S['us'].items() if r] + [t for t, r in S['tw'].items() if r] if t and t not in S['vt']]
+    for i in range(0, len(tt), 45):
+        for p in api(ZH, action='query', titles='|'.join(tt[i:i + 45]), prop='info', inprop='varianttitles')['query']['pages']: S['vt'][p['title']] = (p.get('varianttitles') or {}).get('zh-tw') or p['title']
+        save()
     live = [t for t, r in S['tw'].items() if r and t not in S['ext']]
     for i in range(0, len(live), 20):
         r = api(ZH, action='query', titles='|'.join(live[i:i + 20]), prop='extracts', exintro=1, explaintext=1, exsentences=3, exlimit=20, variant='zh-tw', converttitles=1)
@@ -215,9 +229,9 @@ def out():
         for p in r['p'][:8]:
             im = S['img'].get(L_.get(p['name'], ''))
             if im: img[p['name']] = im
-        iscase = bool(re.search(r'[案件故罪訟]$|事故|醜聞|風波|遺囑|事件', t)); per = re.sub(r'\s*\(.*\)$', '', t)
+        iscase = bool(re.search(r'[案件故罪訟]$|事故|醜聞|風波|遺囑|事件', t)); per = re.sub(r'\s*\(.*\)$', '', S['vt'].get(t, t))
         al = [x for x in (o.get('r') or []) if len(x) <= 24][:14]; ext = S['ext'].get(t, '')
-        e = {'type': 'tw', 'id': 'w:' + t, 't': re.sub(r'^(19|20)\d\d年(?=.{4})', '', per) if iscase else r['plain'], 'a': al + [per], 'd': lead(ext) if iscase else '', 'p': [[p['role'], p['name']] for p in r['p'][:8]], 'np': r['np'], 'y': r['y'], 'st': r['st'], 'main': r['main'], 'court': r['court'], 'no': r['no'], 'cause': r['cause'], 'dk': [[d['c'], d['n'], d['k'], d['n_'], d['d']] for d in r['dk']][:60], 'nd': r['nd'], 'img': img, 'u': 'https://zh.wikipedia.org/wiki/' + urllib.parse.quote(t.replace(' ', '_')), 'z': len(o['w']) // 1000}
+        e = {'type': 'tw', 'id': 'w:' + t, 't': re.sub(r'^(19|20)\d\d年(?=.{4})', '', per) if iscase else r['plain'], 'a': al + [per] + ([t] if t != per else []), 'd': lead(ext) if iscase else '', 'p': [[p['role'], p['name']] for p in r['p'][:8]], 'np': r['np'], 'y': r['y'], 'st': r['st'], 'main': r['main'], 'court': r['court'], 'no': r['no'], 'cause': r['cause'], 'dk': [[d['c'], d['n'], d['k'], d['n_'], d['d']] for d in r['dk']][:60], 'nd': r['nd'], 'img': img, 'u': 'https://zh.wikipedia.org/wiki/' + urllib.parse.quote(t.replace(' ', '_')), 'z': len(o['w']) // 1000}
         e['hit'] = (r.get('hit') or [])[:3]
         k = E.key(r['main']); ks = {k} | {d['k'] for d in r['dk'] if d['k']}
         dup = next((x for kk in ks for x in [seen.get(kk)] if x), None)
@@ -231,8 +245,11 @@ def out():
         for kk in ks: seen[kk] = e
     for t, r in S['us'].items():
         if not r: continue
-        o = S['uspages'][t]; zh = o.get('ll') or ''
-        L.append({'type': 'us', 'id': 'e:' + t, 't': zh or t, 'a': ([t] if zh else []) + [r['name']] + [x for x in (o.get('r') or []) if len(x) < 60][:10], 'd': S['ext'].get(t, '')[:200], 'p': [['', p['name']] for p in r['p']], 'np': len(r['p']), 'y': '', 'st': r['st'], 'court': r['court'], 'no': '', 'main': '', 'dk': [[d['c'], d['t'], d['k'], d['n_'], d['d']] for d in r['dk']], 'nd': sum(d['n_'] for d in r['dk']), 'img': {}, 'u': 'https://en.wikipedia.org/wiki/' + urllib.parse.quote(t.replace(' ', '_')), 'z': len(o['w']) // 1000})
+        o = S['uspages'][t]; zh = S['vt'].get(o.get('ll') or '', o.get('ll') or ''); wid = set(re.findall(r'courtlistener\.com/docket/(\d+)', o.get('w', '')))
+        dk_ = [d for d in r['dk'] if d['k'] in wid or okd(r['name'], d)]
+        if not dk_: continue
+        r = dict(r, dk=dk_, court=dk_[0]['c'], st='最近文件 ' + max(d['d'] for d in dk_), p=[{'role': '', 'name': x.strip()} for x in re.split(r' v\.? ', dk_[0]['t'])][:4])
+        L.append({'type': 'us', 'id': 'e:' + t, 't': zh or t, 'a': ([t] if zh else []) + [r['name']] + [x for x in (o.get('r') or []) if len(x) < 60 and not re.match(r'(User|Draft|Wikipedia|Talk):', x)][:10], 'd': S['ext'].get(t, '')[:200], 'p': [['', p['name']] for p in r['p']], 'np': len(r['p']), 'y': '', 'st': r['st'], 'court': r['court'], 'no': '', 'main': '', 'dk': [[d['c'], d['t'], d['k'], d['n_'], d['d']] for d in r['dk']], 'nd': sum(d['n_'] for d in r['dk']), 'img': {}, 'u': 'https://en.wikipedia.org/wiki/' + urllib.parse.quote(t.replace(' ', '_')), 'z': len(o['w']) // 1000})
     for e in L:
         c = e.pop('_c', None)
         if c or (c is None and e['type'] == 'us'): e['c'] = 1      # 條目本身就是案件（不是人物或團體）：App 才能直接認定

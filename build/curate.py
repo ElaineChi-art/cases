@@ -66,6 +66,42 @@ def load_docs(case):
 
 def story_path(case): return os.path.join(ROOT, 'data_src', f'{case}_story.json')
 
+# ── 版面與用字（每件案件一致、一般人看得懂） ──
+SKIPK = {'q', 'rq', 'jid', 'jids', 'src', 'url', 'lic', 'credit', 'id', 'node', 'from', 'to', 'kind', 'geo', 'curated', 'photos', 'figs', 'legend', 'aka', 'aka_src'}
+STK = ['最新進度', '是否上訴', '誰上訴', '接下來']; STK_US = ['最新進度', '被告狀況', '是否上訴', '接下來']
+HEAD = ['事件起源', '當事人與相關人', ('雙方主張', '犯罪經過'), '主要爭點與法院判斷', '判決結果', '現階段案件進度']
+def style(st, us=False):
+    P = []
+    def walk(o, p=''):
+        if isinstance(o, dict):
+            for k, v in o.items():
+                if k not in SKIPK: yield from walk(v, f'{p}.{k}')
+        elif isinstance(o, list):
+            for i, v in enumerate(o): yield from walk(v, f'{p}[{i}]')
+        elif isinstance(o, str): yield p.lstrip('.'), o
+    for p, t in walk(st):
+        z = re.sub(r'(U\.\s?S\.\s?C\.|C\.\s?F\.\s?R\.|Fed\. R\.[^§]*)\s*§+', '', t) if us else t
+        m = re.search(r'[→←↑↓⇒➜＝＋①-⑳❶-❿Ⅰ-Ⅻ§‰～／|｜●◆■★※\ue000-\uf8ff]', z)
+        if m: P.append(f'{p}：有符號「{m.group()}」，改寫成句子（…{z[max(0, m.start() - 10):m.start() + 12]}…）')
+    Q = st.get('quick') or {}
+    lim = lambda t, n, w: P.append(f'{w}：{len(t)} 字，最多 {n} 字，分成短句、刪掉細節') if len(t or '') > n else None
+    lim(Q.get('one'), 125, 'quick.one'); lim(Q.get('now'), 40, 'quick.now')
+    ks = [x.get('k') for x in Q.get('st') or []]; want = STK_US if us else STK
+    if ks != want: P.append(f'quick.st 要剛好四行，依序是 {want}')
+    for x in Q.get('st') or []: lim(x.get('v'), 75, f'quick.st「{x.get("k")}」')
+    if len(Q.get('keys') or []) > 6: P.append('quick.keys 最多 6 個')
+    for i, k in enumerate(Q.get('keys') or []):
+        lim(k.get('v'), 18, f'quick.keys[{i}].v（只放一個數字、日期或結果；補充放 d）'); lim(k.get('k'), 20, f'quick.keys[{i}].k'); lim(k.get('d'), 28, f'quick.keys[{i}].d')
+    for p in Q.get('people') or []:
+        if re.search(r'代理人[^人]{1,4}律師|律師、', p.get('role') or ''): P.append(f'quick.people（{p.get("name")}）：律師與代理人放 counsel，不要放 role')
+        if p.get('result') and not us and not re.match(r'^(([一二三]|更[一二三四]|上訴|再|兩)審|一、二審|抗告|尚無|還沒有|\d{2,3}\.\d\d\.\d\d)', p['result']): P.append(f'quick.people（{p.get("name")}）.result 開頭要寫審級，例：「一審：…。二審：…。」')
+    if not us:
+        hs = [re.sub(r'^[一二三四五六七八]、', '', s.get('h') or '') for s in st.get('sections') or []]
+        bad = len(hs) != 6 or any(not any(hs[i].startswith(w) for w in (h if isinstance(h, tuple) else (h,))) for i, h in enumerate(HEAD))
+        if bad: P.append(f'sections 標題要固定六段：{HEAD}')
+    for l in (st.get('chart') or {}).get('links') or []: lim(l.get('t'), 22, f'chart.links {l.get("from")}到{l.get("to")} 的 t')
+    return P
+
 # ── 驗證 ──
 def check(case, quiet=False):
     """回傳問題清單（空＝通過）。引句逐字比對用和 parse.attach_story 一樣的規則（容許空白與全半形差異）。"""
@@ -155,6 +191,7 @@ def check(case, quiet=False):
         if not (ph.get('src') and ph.get('credit') and ph.get('url') and ph.get('lic')): P.append(f'photos[{k}] 要有 src、credit、url、lic（授權依據）')
         elif not os.path.exists(os.path.join(ROOT, 'docs', ph['src'])): P.append(f'photos[{k}] 圖檔不存在：docs/{ph["src"]}')
         if k not in {b.get('node') for b in ch.get('boxes') or []}: P.append(f'photos[{k}] 的 key 要等於某個 chart.boxes 的 node')
+    P += style(st, us=not any(re.match(r'^[A-Z]{3,4}[MVAPH]?,', j) for j in by))
     if not quiet:
         print('通過 ✅' if not P else f'未通過：{len(P)} 項'); [print(' -', x) for x in P[:80]]
     return P
@@ -199,7 +236,7 @@ def find_claude():
     for p in c:
         if p and os.access(p, os.X_OK): return p
 
-def eta_min(docs): return max(6, min(45, 5 + sum(len(z['text']) for z in docs) // 12000))
+def eta_min(docs): return max(4, min(20, 3 + sum(len(z['text']) for z in docs) // 60000))   # 實測：小案 3–5 分鐘，32 份裁判的刑事案 13 分鐘
 
 def prompt(case, meta, docs, old, problems):
     lst = '\n'.join(f"- {z['jid']}｜{z['court']} {z['no']} {z['kind']}｜{z['date']}｜{len(z['text'])} 字｜raw/{case}/{z['jid'].replace(',', '_')}.json" for z in docs)
@@ -228,13 +265,13 @@ def prompt(case, meta, docs, old, problems):
 
 {extra}
 ## 你要做的事
-1. 先讀範例，學格式與寫法：data_src/udda61a9e_story.json（民事、單一判決）、data_src/c4_story.json（刑事、多被告、多審級裁定）。注意：範例只學格式，內容一個字都不能搬。
+1. 先讀範例，學格式與寫法：data_src/udda61a9e_story.json（民事、單一判決）、data_src/u8ff47ac6_story.json 的 quick（多被告的寫法）、data_src/c4_story.json（刑事、多被告、多審級裁定）。注意：範例只學格式，內容一個字都不能搬。
 2. 完整讀完上面每一份裁判全文（長的分段讀，不可只讀開頭）。超過 6 萬字的判決：先用 Grep 找出段落標題（主文、事實、理由、本院之判斷、爭點、據上論斷、附表）定位，主文、犯罪事實／兩造主張、爭點與法院判斷段落都要逐段讀完；程序性裁定（羈押、具保、限制出境、調解筆錄等）可只讀主文與理由要旨，同性質的合併成一筆 instances。
 3. 寫出 data_src/{case}_story.json（UTF-8 JSON），結構與範例相同：
    - title：「<案名>（<法院簡稱><案號>）始末及現階段案件進度」
-   - quick：one（一句話案情＋最新結果）、now（現況：最新裁判、是否確定、上級審是否繫屬中；未公開的就說「尚無公開裁判，進度依現有資料無從確認」）、q、keys（3–6 個關鍵數字：請求金額、刑度、罰金、日期…）、people（每位當事人：name、role（身分＋代理人／辯護人）、result（各審結果）、q）
+   - quick：one（案情和最新結果，兩三個短句，125 字內）、now（一句話現況，40 字內，例：「已上訴，二審審理中。」）、st（固定四行，陣列 {{k,v}}，k 依序是 最新進度、是否上訴、誰上訴、接下來；美國案件是 最新進度、被告狀況、是否上訴、接下來；每行 v 75 字內）、q、keys（3–6 個：k＝這是什麼、v＝只放一個數字或日期或結果，18 字內、d＝可省略的一句補充，28 字內）、people（每位當事人：name、role（只寫身分，例「被告。簽證會計師」）、counsel（代理人、辯護人、代表人，沒有就省略）、result（「一審：…。二審：…。」）、q。處境完全相同的多名被告，role 與 result 要寫成一模一樣的字，App 會自動合併成一列）
    - facts：基本事實 3–7 段（h、p、q）
-   - instances：歷審索引＋各審級 IRAC。每個審級（或同性質一批裁定）一筆：lv（一審／二審／三審／抗告／羈押裁定／法院程序…）、head、title、date、jids（只放這一筆用到的裁判）、what、irac（每個爭點一筆：i「爭點：…？」、r「規則：條文／解釋／判例」、a「涵攝：…」、c「結論：…」、q）、result、rq。每個審級的引句只能引自己 jids 裡的裁判。所有公開「判決」都要出現在某筆 instances 的 jids。上級審已繫屬但未公開者，可加一筆 jids 為空、irac 為空、what 說明「尚無公開裁判」。
+   - instances：歷審索引＋各審級 IRAC。每個審級（或同性質一批裁定）一筆：lv（一審／二審／三審／抗告／羈押裁定／法院程序…）、head（這一審的結果，一句話 35 字內，不要重複審級名稱、不要只寫案號；例「黃文烈改判應執行30年、併科罰金5億元」）、title、date、jids（只放這一筆用到的裁判）、what、irac（每個爭點一筆：i「爭點：…？」、r「規則：條文／解釋／判例」、a「涵攝：…」、c「結論：…」、q）、result、rq。每個審級的引句只能引自己 jids 裡的裁判。所有公開「判決」都要出現在某筆 instances 的 jids。上級審已繫屬但未公開者，可加一筆 jids 為空、irac 為空、what 說明「尚無公開裁判」。
    - sections：完整敘述（一、事件起源／二、當事人與相關人／三、雙方主張或犯罪經過（法院認定）／四、主要爭點與法院判斷／五、判決結果／六、現階段案件進度），每個 item 都要有 q。
    - chart：關係板。lanes（2–4 個陣營，如「原告方／被告方／查證資料／法院」或「行賄端／收賄端／…」）、boxes（id、lane（整數索引）、row、可選 x 0.5 表同列右側、lines[0]=名稱（被告寫「被告 某某」，原告寫「原告 某某」）、node＝人名或實體名（照片與人物卡用它對應）、kind：person／org／gov／account／doc／place、被告 def:true；可用 parent 把人放進機構框）、links（from、to、t 短標籤；依時間先後編號 n=1,2,3… 連續；主張而未經法院認定的用 dash:true；沒有編號的線＝身分關係）、notes（每個 n 一則：n、date、text、q）。步驟顏色由文字自動判斷（金流／指揮控制／起訴判決／主線），t 與 text 用具體動詞與金額。
    - timeline：依階段分組 [{{t, items:[{{d, text, q}}]}}]，日期用民國 yyy.mm.dd。
@@ -243,13 +280,20 @@ def prompt(case, meta, docs, old, problems):
 4. 每寫完一輪就執行：python3 build/curate.py check {case}
    它會列出所有問題（結構缺漏、引句對不上原文、審級引錯裁判）。全部修到「通過 ✅」才算完成。
 
+## 用字與版面（每件案件都要一樣，檢查程式會擋）
+- 讀的人是第一次接觸本案的人。每句只講一件事，用完整句子，不用電報體，不用三個以上分號串成一句。
+- 引句以外的文字不可出現箭頭、圈碼數字、加號、斜線、波浪號、條號符號、千分符號。寫成字：「甲匯款給乙」「第8條第2項」「7至9月」「千分之2」。美國法典條號可照慣例寫。
+- 日期寫 112.04.20；金額寫到萬、億並加千分位逗號（1億5,000萬元）。
+- 不同爭點不可重複同一段規則；第二次用到時寫「同前一爭點」，只寫不同的地方。
+- 關係板的線最多 20 條左右：同一身分的多人先放進同一個機構框，再從框拉一條線，不要每人各拉一條。t 在 22 字內。
+
 ## 引句（q、rq）鐵則
 - 必須是裁判原文中「連續、逐字」的一段（10–60 字為宜），直接從原文複製，不可改字、不可省略中間、不可合併兩處。原文的全形空白可以省略，其餘照抄。
 - 引句要能支持該段的內容；p、text、i/r/a/c 用你自己的話（繁體中文、法律用語、精簡），但每一句事實都必須來自原文。
 
 ## 絕不捏造
 - 原文沒有的事實不寫：不補背景、不猜動機、不猜結果。原文沒載的就寫「判決未載」「依現有資料無從確認」。
-- 上訴狀態一定要寫清楚（quick.now 與該審級 instance 都要）：①是否已上訴／已確定（依歷審清單是否出現上級審案號；上級審裁判已公開者引其記載）；②上訴人是誰：裁判有載就引原文；尚未公開時，依上訴利益推論（例如一方全部勝訴即無上訴利益，上訴人應為他方；刑事檢察官亦得上訴，雙方皆可能時寫明兩種可能），並標「（本文分析）」；③上級審案號、目前進度；④若已逾上訴期間且無上級審案號，寫「依歷審清單未見上訴紀錄」，不要直接斷定確定。
+- 上訴狀態一定要寫清楚（quick.st 與該審級 instance 都要，以下編號只是給你看的，不要寫進內容）：①是否已上訴／已確定（依歷審清單是否出現上級審案號；上級審裁判已公開者引其記載）；②上訴人是誰：裁判有載就引原文；尚未公開時，依上訴利益推論（例如一方全部勝訴即無上訴利益，上訴人應為他方；刑事檢察官亦得上訴，雙方皆可能時寫明兩種可能），並標「（本文分析）」；③上級審案號、目前進度；④若已逾上訴期間且無上級審案號，寫「依歷審清單未見上訴紀錄」，不要直接斷定確定。
 - 你自己的觀察或推論一律以「（本文分析）」開頭標示，且要能從原文直接看出（例如兩個日期的先後）。
 - 不要用網路搜尋案情內容；案情只能來自上列裁判全文。
 
@@ -364,7 +408,7 @@ def batch():
         t0 = time.time(); problems = []
         try:
             for attempt in range(3):
-                run_claude(i, meta, docs, old, problems, timeout_s=max(1800, n * 60 * 3))
+                run_claude(i, meta, docs, old, problems, timeout_s=3600)
                 problems = check(i, quiet=True)
                 log(i, f'第 {attempt + 1} 輪檢查：', '通過' if not problems else f'{len(problems)} 項問題 {problems[:3]}')
                 if not problems: break

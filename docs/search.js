@@ -48,13 +48,13 @@ const CS = (() => {
       if (x * w > s) s = x * w;
     }
     if (T.length > 1) { let c = 0, nm = 0; for (const t of T) { const m = bare(t); if (!m) { c++; continue } if (e._f.some(([b]) => b === m || (m.length >= 2 && b.includes(m)) || (b.length >= 2 && m.includes(b) && b.length / m.length > .6) || (!e.j && m.length >= 3 && b.length >= 3 && ed1(m, b)))) { c++; nm++ } else if (m.length >= 2 && e._b.includes(m)) c += .9; else { const g = syn(m); if (g && g.some(y => e._b.includes(N(y)))) c += .8 } }
-      const r = c / T.length; if (nm && r > .99) s = Math.max(s, 92); else if (nm && r >= .85) s = Math.max(s, 88); else if (nm && r >= .5) s = Math.max(s, 46 + 24 * r); else if (r > .99) s = Math.max(s, 74); if (!nm && r < .85) s = Math.min(s, 45); if (e.type === 'us' && r < .8 && s < 92) s = Math.min(s, 43) }      // 美國案：打的每個詞都要對得上
+      const r = c / T.length; if (nm && r > .99) s = Math.max(s, 92); else if (nm && r >= .85) s = Math.max(s, 88); else if (nm && r >= .5) s = Math.max(s, 46 + 24 * r); else if (r > .99) s = Math.max(s, 74); else if (r >= .84 && e.c && T.length > 1) s = Math.max(s, 80); /* 條目本身就是案件，而且打的每個詞內文都有 */  if (!nm && r < .85) s = Math.min(s, 45); if (e.type === 'us' && r < .8 && s < 92) s = Math.min(s, 43) }      // 美國案：打的每個詞都要對得上
     else if (s < 60 && n.length >= 3 && e._b.includes(n)) s = Math.max(s, 60);
     return s ? s + e._z * (s >= 60 ? 1 : .3) : 0;
   }
   /* 用相近的字找到的，要講明白 */
   function typo(T, e) { const o = []; for (const t of T) { const m = bare(t); if (m.length < 3 || TOPIC.test(t) || e._b.includes(m) || e._f.some(([b]) => b.includes(m) || m.includes(b))) continue; const p = (e.p || []).map(p => p[1]).concat(e.a || [], e.t).find(x => bare(x).length >= 3 && ed1(m, bare(x))); if (p) o.push({ k: '', from: t, to: p }) } return o.length ? o : null }
-  function local(q) { const T = toks(q), R = []; for (const e of [...MY, ...(IX || [])]) { const s = score(q, T, e); if (s >= 52) R.push({ ...e, s: s + (e.mine ? 4 : 0), via: 'ix', fix: typo(T, e) }) } return R.sort((a, b) => b.s - a.s).slice(0, 8) }
+  function local(q) { const T = toks(q), R = []; for (const e of [...MY, ...(IX || [])]) { const s = score(q, T, e); if (s >= 52) R.push({ ...e, s: s + (e.mine ? 4 : 0), via: 'ix', fix: typo(T, e) }) } const sure = R.some(c => !c.fix && c.s >= 60); return R.filter(c => !sure || !c.fix).sort((a, b) => b.s - a.s).slice(0, 8) } /* 有完全相符的，就不猜錯字 */ 
 
   /* ── 維基百科（瀏覽器直接問，有 CORS） ── */
   const WC = new Map();

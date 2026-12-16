@@ -499,6 +499,10 @@ def resolve(q, hints=None, emit=None, known=None, limit=6):
         two = len([n for n in names1 if n in want and want[n] >= 5 and len(n) >= 2]) >= 2 and len(nt_) >= 2      # 打了兩個當事人：兩個都在的案件優先
         for c in cs:
             if two: c['w'] = round(c['w'] + (9 if len(c['hit']) >= 2 else -9), 1)
+        if nt_ != toks:      # 「李承翰 警察」：同名的人多，裁判裡沒有這個事件詞的往後排
+            tw_ = [norm(t) for t in toks if TOPIC.match(t)]; sup = set().union(*exh.values()) if exh else set()
+            for c in cs:
+                if not ({d['k'] for d in c['dk']} & sup or any(t[:2] in norm(c['t'] + c['cause']) for t in tw_)): c['w'] = round(c['w'] - 10, 1)
         cs.sort(key=lambda c: -c['w'] - 2 * (len(c['hit']) - 1))
         return cs
     # 打的是人名，同名的案子很少或沒有 → 同時看是不是打錯一個字

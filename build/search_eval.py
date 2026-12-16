@@ -29,10 +29,11 @@ H = [
  ('馬多夫', us(r'(united states.*madoff|madoff)', 'S.D. New York')), ('Shkreli', us(r'united states.*shkreli', 'E.D. New York')), ('紐約時報 OpenAI', us(r'(new york times).*(microsoft|openai)', 'S.D. New York')), ('SEC 馬斯克', us(r'(securities and exchange|s\.?e\.?c).*(musk|tesla)', '(S.D. New York|Columbia)')), ('Assange', us(r'(united states.*assange)', '(Virginia|Mariana)')), ('陳小華控告月球旅行社', NONE), ('林大海 量子詐騙火星幣', NONE)]
 CH = os.path.join(ROOT, '_private', 'eval_chain.json')
 def chains():
-    if os.path.exists(CH): return json.load(open(CH))
-    import engine; out = {}
+    out = json.load(open(CH)) if os.path.exists(CH) else {}
+    if all(q in out for q, e in T + H if e[0] == 'tw'): return out
+    import engine
     for q, e in T + H:
-        if e[0] != 'tw': continue
+        if e[0] != 'tw' or q in out: continue
         ks = set(e[1])
         for k in e[1]:
             for j in (k + f',{int(k.split(",")[1]) + 1911}0101,1',):

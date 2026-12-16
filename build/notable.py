@@ -217,7 +217,7 @@ def out():
             if im: img[p['name']] = im
         iscase = bool(re.search(r'[案件故罪訟]$|事故|醜聞|風波|遺囑|事件', t)); per = re.sub(r'\s*\(.*\)$', '', t)
         al = [x for x in (o.get('r') or []) if len(x) <= 24][:14]; ext = S['ext'].get(t, '')
-        e = {'type': 'tw', 'id': 'w:' + t, 't': per if iscase else r['plain'], 'a': al + ([] if iscase else [per]), 'd': lead(ext) if iscase else '', 'p': [[p['role'], p['name']] for p in r['p'][:8]], 'np': r['np'], 'y': r['y'], 'st': r['st'], 'main': r['main'], 'court': r['court'], 'no': r['no'], 'cause': r['cause'], 'dk': [[d['c'], d['n'], d['k'], d['n_'], d['d']] for d in r['dk']][:60], 'nd': r['nd'], 'img': img, 'u': 'https://zh.wikipedia.org/wiki/' + urllib.parse.quote(t.replace(' ', '_')), 'z': len(o['w']) // 1000}
+        e = {'type': 'tw', 'id': 'w:' + t, 't': re.sub(r'^(19|20)\d\d年(?=.{4})', '', per) if iscase else r['plain'], 'a': al + [per], 'd': lead(ext) if iscase else '', 'p': [[p['role'], p['name']] for p in r['p'][:8]], 'np': r['np'], 'y': r['y'], 'st': r['st'], 'main': r['main'], 'court': r['court'], 'no': r['no'], 'cause': r['cause'], 'dk': [[d['c'], d['n'], d['k'], d['n_'], d['d']] for d in r['dk']][:60], 'nd': r['nd'], 'img': img, 'u': 'https://zh.wikipedia.org/wiki/' + urllib.parse.quote(t.replace(' ', '_')), 'z': len(o['w']) // 1000}
         e['hit'] = (r.get('hit') or [])[:3]
         k = E.key(r['main']); ks = {k} | {d['k'] for d in r['dk'] if d['k']}
         dup = next((x for kk in ks for x in [seen.get(kk)] if x), None)

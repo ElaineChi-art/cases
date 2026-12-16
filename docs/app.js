@@ -17,8 +17,9 @@ const IC = {
 const kbytes = k => Uint8Array.from(atob(k.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - k.length % 4) % 4)), c => c.charCodeAt(0));
 async function load(name) {
   const k = LS.get('k', null); if (!k) throw new Error('LOCK');
-  const r = await fetch('data/' + name + '.enc', { cache: 'no-cache' }); if (!r.ok) throw new Error('找不到資料 ' + name);
-  const b = new Uint8Array(await r.arrayBuffer());
+  let b; const r = await fetch('data/' + name + '.enc', { cache: 'no-cache' });
+  if (r.ok) b = new Uint8Array(await r.arrayBuffer());
+  else { if (!/^u[0-9a-f]{8}/.test(name)) throw new Error('找不到資料 ' + name); const j = await gas('bget', { k: name }); if (!j.d) throw new Error('還在整理，請稍候'); b = Uint8Array.from(atob(j.d), c => c.charCodeAt(0)) }   // 剛加入、網站還沒發布：先用她的 GAS 暫存的加密檔
   const key = await crypto.subtle.importKey('raw', kbytes(k), 'AES-GCM', false, ['decrypt']); let pt;
   try { pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12), additionalData: new TextEncoder().encode('cases') }, key, b.slice(12)) } catch (e) { LS.set('k', null); throw new Error('LOCK') }
   return JSON.parse(await new Response(new Blob([pt]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
@@ -77,11 +78,12 @@ const initial = s => { s = cleanName(s).replace(/[（(].*$/, '').trim(); const m
 /* 人物索引：圖上的框、關係人、被告表用同一份（照片、顏色、是否被告） */
 function people(d) {
   if (d._pp) return d._pp;
-  const S = d.story || {}, ch = S.chart || { boxes: [] }, ph = S.photos || {}, nodes = (d.graph && d.graph.nodes) || [];
+  const S = d.story || {}, ch = S.chart || { boxes: [] }, ph = { ...(d.photos || {}), ...(S.photos || {}) }, nodes = (d.graph && d.graph.nodes) || [];
   const by = {};
   const add = (keys, info) => keys.filter(Boolean).forEach(k => { k = cleanName(k).replace(/[（(].*$/, '').trim(); if (k && !by[k]) by[k] = info });
   for (const b of ch.boxes) { const info = { box: b, node: b.node, def: !!b.def, photo: ph[b.node] || null, name: cleanName(b.lines[0]) }; add([b.node, b.lines[0]], info) }
   for (const n of nodes) { const k = cleanName(n.label || n.id).replace(/[（(].*$/, '').trim(); if (!by[k]) add([n.id, n.label], { node: n.id, def: n.group === '被告', photo: ph[n.id] || null, name: n.label }) }
+  for (const k in d.photos || {}) if (!by[k]) add([k], { node: k, def: true, photo: d.photos[k], name: k });
   return (d._pp = { by, find(nm) { nm = cleanName(nm || '').replace(/[（(].*$/, '').trim(); return by[nm] || Object.values(by).find(x => x.name && (nm.startsWith(cleanName(x.name).replace(/[（(].*$/, '')) || cleanName(x.name).startsWith(nm))) || null } });
 }
 function avatar(d, name, size = 34) {
@@ -132,12 +134,12 @@ V.home = async () => {
   return `<div class="hero"><div><div class="eyebrow">Case Intelligence Board</div><h1>案件追蹤</h1><div class="sub">雲端每天到司法院裁判書系統、美國法院與官方新聞稿抓新進展，整理成關係板、地圖與時間軸。每一句都連回原文。</div></div><button class="ico" id="thm" aria-label="切換主題">${IC.theme}</button></div>
     <div class="sech"><h2>追蹤中的案件</h2><small>${CASES.length} 件</small></div><div class="cases">${h}</div>
     <div id="usr"></div>
-    <button class="addc" id="addc"><span class="plus">＋</span><span><b>追蹤新案件</b><small>台灣：輸入案號或當事人・美國：聯邦法院案卷</small></span></button>
+    <button class="addc" id="addc"><span class="plus">＋</span><span><b>追蹤新案件</b><small>打人名、案名或新聞說法就找得到</small></span></button>
     <div class="foot">雲端最後檢查：<span class="mono">${esc(lastChk || '—')}</span>　<button class="lnk" id="refresh">立即更新</button><br>資料來源：司法院裁判書系統、法務部與各檢察署新聞稿、司法院新聞稿、美國司法部新聞稿、CourtListener（RECAP）。</div>`;
 };
 A.home = () => {
   $$('[data-case]').forEach(b => b.onclick = () => go('case', { id: b.dataset.case, tab: 'sum' }));
-  $('#addc').onclick = () => go('add', {});
+  $('#addc').onclick = () => go('add', {}); if (window.CS || typeof CS !== 'undefined') setTimeout(() => CS.index(), 300);
   $('#thm').onclick = () => { const t = document.documentElement.dataset.theme === 'paper' ? 'dark' : 'paper'; LS.set('theme', t); if (t === 'paper') document.documentElement.dataset.theme = 'paper'; else delete document.documentElement.dataset.theme; toast(t === 'paper' ? '紙本白板' : '深色石板') };
   $('#refresh').onclick = async () => { try { const j = await gas('refresh'); toast(/204|recent/.test(j.kick || '') ? '已叫醒雲端，約 2–4 分鐘後重新整理' : '雲端回應：' + (j.kick || '')) } catch (e) { toast(e.message) } };
   gas('list').then(j => {
@@ -147,100 +149,38 @@ A.home = () => {
     CASES.forEach(c => { const pg = P[c.id] || {}, el = document.querySelector(`[data-case="${c.id}"] .r1`); if (el && /^(cur|cerr)$/.test(pg.st) && !el.querySelector('.cu')) el.insertAdjacentHTML('beforeend', `<span class="nw cu">${pg.st === 'cur' ? '深度整理中' : '深度整理重試中'}</span>`) });
     if (!pend.length) return;
     $('#usr').innerHTML = `<div class="sech"><h2>雲端整理中</h2><small>${pend.length} 件</small></div><div class="cases">${pend.map(c => { const pg = P[c.id] || {}; return `<button class="case" data-live="${esc(c.id)}" style="--st:var(--s-proc)"><div class="r1"><span class="flag">${c.type === 'tw' ? 'TW' : 'US'}</span><span class="stt">${pg.st === 'err' ? '整理失敗' : '整理中'}</span></div><div class="t">${esc((j.names || {})[c.id] || c.name)}</div><div class="no">${esc(c.type === 'tw' ? (c.court || '') + ' ' + (c.no || '') : c.dockets.length + ' 個案卷')}</div><div class="last"><span>${esc(pg.msg || '等待雲端開始')}</span></div></button>` }).join('')}</div>`;
-    $$('[data-live]').forEach(b => b.onclick = () => { const c = j.cases.find(x => x.id === b.dataset.live); go('prep', { c }) });
+    $$('[data-live]').forEach(b => b.onclick = async () => { const c = j.cases.find(x => x.id === b.dataset.live); if (STIX[(P[c.id] || {}).st] === 3) try { await getCase(c.id); CASES = CASES.filter(x => x.id !== c.id).concat(pendEntry(c)); return go('case', { id: c.id, tab: 'sum' }) } catch (e) { } go('prep', { c }) });
   }).catch(() => { });
 };
 
-/* ── 新增追蹤 ── */
-V.add = async ({ mode }) => {
-  mode = mode || LS.get('addm', 'tw');
-  return topbar('追蹤新案件') + `<div style="padding:14px 14px 4px"><div class="seg2" id="am"><button data-m="tw" class="${mode === 'tw' ? 'on' : ''}">台灣案件</button><button data-m="us" class="${mode === 'us' ? 'on' : ''}">美國案件</button></div></div>
-  ${mode === 'tw' ? `<div class="panel" style="margin-top:8px"><div class="ph">司法院裁判書系統</div>
-      <form id="sf"><input class="inp" id="sq" enterkeyhint="search" autocomplete="off" placeholder="案號，例：113年度金訴字第51號；或當事人、案名"><div style="display:flex;gap:8px;margin-top:10px;align-items:center"><div class="seg2" id="sys" style="flex:1">${[['M', '刑事'], ['V', '民事'], ['A', '行政'], ['', '全部']].map(([k, t]) => `<button type="button" data-s="${k}" class="${k === 'M' ? 'on' : ''}">${t}</button>`).join('')}</div><button class="btn pri">搜尋</button></div></form>
-      <div class="small muted" style="margin-top:10px;line-height:1.6">司法院系統不接受雲端主機直接查詢，所以由你的 GitHub 雲端代查，約 20–60 秒。選定後，雲端每天自動抓這個案件<b>各審級</b>的新裁判、官方新聞稿，並更新現況與時間軸。</div></div>`
-    : `<div class="panel" style="margin-top:8px"><div class="ph">美國聯邦法院（CourtListener／RECAP）</div><form id="sf" style="display:flex;gap:8px"><input class="inp" id="sq" enterkeyhint="search" placeholder="當事人英文姓名、公司或關鍵字" autocomplete="off"><button class="btn pri">搜尋</button></form>
-      <div class="small muted" style="margin-top:10px">勾選案卷後加入；雲端每天抓新文件全文與美國司法部新聞稿。</div></div>`}
-  <div id="sr"></div>`;
-};
-A.add = ({ mode }) => {
-  mode = mode || LS.get('addm', 'tw');
-  $$('#am button').forEach(b => b.onclick = () => { LS.set('addm', b.dataset.m); cur()[1] = { mode: b.dataset.m }; render() });
-  let sys = 'M'; $$('#sys button').forEach(b => b.onclick = () => { sys = b.dataset.s; $$('#sys button').forEach(x => x.classList.toggle('on', x === b)) });
-  const f = $('#sf'), q = $('#sq'), sr = $('#sr');
-  if (mode === 'us') return addUS(f, q, sr);
-  f.onsubmit = async ev => {
-    ev.preventDefault(); q.blur(); const v = q.value.trim(); if (v.length < 2) { toast('請輸入案號或至少兩個字'); return }
-    sr.innerHTML = `<div class="panel"><div style="font-weight:700">雲端正在查詢司法院裁判書系統…</div><div class="small muted" id="pm" style="margin-top:4px">排入佇列</div><div class="prog"><i></i></div></div>`;
-    try {
-      const j = await gas('twsearch', { q: v, sys }); const t0 = Date.now(); let r = null;
-      while (Date.now() - t0 < 170e3) {
-        await new Promise(ok => setTimeout(ok, 3500)); if (!document.body.contains(sr)) return;
-        const pm = $('#pm'); if (pm) pm.textContent = `已等 ${Math.round((Date.now() - t0) / 1000)} 秒（雲端啟動約需 20 秒）`;
-        const g = await gas('twget', { rid: j.rid }); if (!g.pending) { r = g; break }
-      }
-      if (!r) throw new Error('雲端這次沒有回應，請再按一次搜尋');
-      if (r.err) throw new Error(r.err);
-      const G = r.groups || [];
-      if (!G.length) { sr.innerHTML = `<div class="empty">司法院系統查無結果。案號請照「113年度金訴字第51號」格式；關鍵字可試當事人全名或案名。</div>`; return }
-      sr.innerHTML = `<div class="sech"><h2>${r.byNo ? '符合案號' : '相關案件'}（${G.length}）</h2><small>共 ${r.total} 份裁判</small></div>
-        <div class="panel res2" style="padding-top:4px;padding-bottom:4px">${G.map((g, i) => `<label class="g${i ? '' : ' sel'}"><input type="radio" name="g" value="${i}" ${i ? '' : 'checked'}><span><b>${esc(g.court)}　${esc(g.no)}</b><small>${esc(g.cause)}・最新 ${esc(g.last)}・${g.n} 份裁判</small><small class="mono" style="color:var(--ink3)">${esc(g.title)}</small></span></label>`).join('')}</div>
-        <div class="panel"><div class="ph">案件名稱（自動取名，可以直接改）</div><input class="inp" id="nm"><div class="nmh" id="nmh"></div><div class="ph" style="margin-top:14px">官方新聞稿關鍵字（選填）</div><input class="inp" id="kw" placeholder="例：京華城（比對司法院、法務部、檢察署新聞稿標題）" value="${esc(r.byNo ? '' : v)}">
-          <button class="btn pri" id="go" style="width:100%;margin-top:14px;padding:13px">開始追蹤</button></div>`;
-      const nm = $('#nm'), pick = () => G[+($('#sr input[name=g]:checked') || { value: 0 }).value];
-      const setName = () => { const g = pick(), sg = g.sug || {}, alts = [...new Set([sg.famous, sg.plain, r.byNo ? '' : (/案$/.test(v) ? v : v + '案')].filter(x => x && x.length <= 40))];
-        nm.value = sg.name || alts[0] || `${g.cause}案`;
-        $('#nmh').innerHTML = (sg.famous ? `<span class="tagf">常用案名・維基百科條目</span>` : `<span class="tagf">依當事人與案由自動命名</span>`) + alts.filter(a => a !== nm.value).map(a => `<button type="button" class="chipn" data-n="${esc(a)}">${esc(a)}</button>`).join('');
-        $$('#nmh [data-n]').forEach(x => x.onclick = () => { nm.value = x.dataset.n }) };
-      setName(); $$('#sr input[name=g]').forEach(x => x.onchange = () => { $$('#sr .g').forEach(l => l.classList.toggle('sel', l.contains(x) && x.checked)); setName() });
-      $('#go').onclick = async () => {
-        const g = pick(), b = $('#go'); b.disabled = true; b.textContent = '加入中…';
-        try { const j = await gas('add', { type: 'tw', main: g.main, name: nm.value.trim() || g.no, court: g.court, no: g.no, kw: $('#kw').value.trim() }); STACK = [['home'], ['prep', { c: j.case, t0: Date.now() }]]; render() }
-        catch (e) { toast(e.message); b.disabled = false; b.textContent = '開始追蹤' }
-      };
-    } catch (e) { sr.innerHTML = `<div class="empty">${esc(e.message)}</div>` }
-  };
-};
-function addUS(f, q, sr) {
-  f.onsubmit = async ev => {
-    ev.preventDefault(); q.blur(); const v = q.value.trim(); if (!v) return;
-    sr.innerHTML = '<div class="panel"><div style="font-weight:700">搜尋中…（約 5–15 秒）</div><div class="prog"><i></i></div></div>';
-    try {
-      const j = await gas('search', { q: v }); const G = (j.dockets || []).sort((a, b) => b.last.localeCompare(a.last));
-      if (!G.length) { sr.innerHTML = '<div class="empty">找不到近期有公開文件的案卷。換個寫法試試（英文姓名、公司全名）。</div>'; return }
-      sr.innerHTML = `<div class="sech"><h2>找到 ${G.length} 個案卷</h2><small>勾選要追的</small></div><div class="panel res2" style="padding-top:4px;padding-bottom:4px">${G.map(g => `<label class="g"><input type="checkbox" value="${esc(g.docket)}"><span><b>${esc(g.title)}</b><small>${esc(g.court)}・最近文件 ${esc(g.last)}・近期 ${g.n} 份</small>${g.sample ? `<small style="color:var(--ink3)">${esc(g.sample.slice(0, 120))}…</small>` : ''}</span></label>`).join('')}</div>
-        <div class="panel"><div class="ph">案件名稱</div><input class="inp" id="nm" value="${esc(v)}"><button class="btn pri" id="go" style="width:100%;margin-top:14px;padding:13px">開始追蹤</button></div>`;
-      $('#go').onclick = async () => { const ds = $$('#sr input[type=checkbox]:checked').map(x => x.value); if (!ds.length) { toast('先勾選至少一個案卷'); return }
-        const b = $('#go'); b.disabled = true; b.textContent = '加入中…';
-        try { const r = await gas('add', { name: $('#nm').value.trim() || v, kw: v, dockets: ds.join(',') }); STACK = [['home'], ['prep', { c: r.case, t0: Date.now() }]]; render() } catch (e) { toast(e.message); b.disabled = false; b.textContent = '開始追蹤' } };
-    } catch (e) { sr.innerHTML = `<div class="empty">${esc(e.message)}</div>` }
-  };
-}
+/* ── 新增追蹤：見 search.js ── */
 /* ── 新增後：即時整理進度 ── */
-const STEPS = [['q', '排入雲端'], ['run', '向法院系統抓全部審級的裁判'], ['got', '裁判下載完成'], ['build', '整理成總覽、關係板、時間軸'], ['pub', '發布到你的 App'], ['done', '完成，自動打開']];
-V.prep = async ({ c }) => topbar(c.name) + `<div class="panel prep" style="margin-top:12px"><div class="eyebrow">第一次整理</div><div class="big mono" id="pt">0:00</div><div class="small muted" id="pe">通常 2–3 分鐘。可以先離開，好了首頁會出現。</div>
-  <ol class="steps" id="ps">${STEPS.map(([k, t]) => `<li data-s="${k}"><i></i><span>${t}</span><small></small></li>`).join('')}</ol></div>
-  ${c.type === 'us' ? '<div style="padding:0 14px"><button class="btn" id="lv0" style="width:100%">先看法院即時案卷清單</button></div>' : ''}
+const STEPS = [['q', '加入追蹤'], ['run', '抓一審到三審的裁判'], ['got', '整理當事人、主文、時間軸'], ['ready', '可以看了']];
+const STIX = { q: 0, run: 1, got: 2, build: 2, ready: 3, pub: 3, cur: 3, cdone: 3, cerr: 3, done: 3 };
+V.prep = async ({ c }) => topbar(c.name) + `<div class="panel prep" style="margin-top:12px"><h2 class="pn">${esc(c.name)}</h2><div class="small muted" id="pe">準備中</div>
+  <ol class="steps" id="ps">${STEPS.map(([k, t]) => `<li data-s="${k}"><i></i><span>${c.type === 'us' && k === 'run' ? '抓法院案卷與文件' : t}</span><small></small></li>`).join('')}</ol><div class="small muted mono" id="pt">0:00</div></div>
+  <p class="pnote">先看自動整理版。人物卡、各審 IRAC、關係板會由你的 Mac 接著做，完成後案件頁會通知你。</p>
   <div style="padding:10px 14px"><button class="btn" id="stop" style="width:100%;color:var(--red)">停止追蹤</button></div>`;
-A.prep = async ({ c, t0 }) => {
-  t0 = t0 || new Date(c.at).getTime(); const me = cur(); let st = 'q', kicked = false;
-  const lv = $('#lv0'); if (lv) lv.onclick = () => go('live', { c });
+A.prep = async ({ c, t0, mac }) => {
+  t0 = t0 || new Date(c.at).getTime(); const me = cur(); let st = 'q', kicked = !mac, last = '';
   $('#stop').onclick = async () => { if (!confirm('停止追蹤「' + c.name + '」？')) return; try { await gas('del', { id: c.id }); toast('已停止'); STACK = [['home']]; render() } catch (e) { toast(e.message) } };
-  const paint = (k, msg) => { const i = STEPS.findIndex(x => x[0] === k); $$('#ps li').forEach((li, j) => { li.className = j < i || k === 'done' ? 'ok' : j === i ? 'on' : ''; if (j === i && msg) li.querySelector('small').textContent = msg }) };
+  const paint = (k, msg) => { const i = STIX[k] ?? 0; $$('#ps li').forEach((li, j) => { li.className = j < i || i === 3 ? 'ok' : j === i ? 'on' : '' }); if (msg && cur() === me) $('#pe').textContent = msg };
   const tick = setInterval(() => { if (cur() !== me) return clearInterval(tick); const s = Math.round((Date.now() - t0) / 1000), el = $('#pt'); if (el) el.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') }, 1000);
-  paint('q');
+  paint('q', mac ? '你的 Mac 馬上開始' : '排入雲端，約 2 分鐘');
   while (cur() === me) {
     try {
-      const j = await gas('list'), pg = (j.prog || {})[c.id] || {}; if (pg.st) { st = pg.st; paint(st === 'err' ? 'run' : st, pg.msg) }
-      if (st === 'err') { $('#pe').innerHTML = `<b style="color:var(--red)">${esc(pg.msg)}</b> <button class="lnk" id="rt">再試一次</button>`; $('#rt').onclick = async () => { await gas('kickfirst'); t0 = Date.now(); st = 'q'; paint('q'); $('#pe').textContent = '已重新叫醒雲端' } }
-      if (!kicked && st === 'q' && Date.now() - t0 > 45e3) { kicked = true; gas('kickfirst').catch(() => { }) }
-      if (st === 'pub' || Date.now() - t0 > 150e3) {
-        const r = await fetch('data/' + c.id + '.enc?' + Date.now(), { method: 'HEAD', cache: 'no-store' });
-        if (r.ok) { paint('done'); clearInterval(tick); await new Promise(ok => setTimeout(ok, 700)); if (cur() !== me) return; CASES = []; STACK = [['home'], ['case', { id: c.id, tab: 'sum' }]]; render(); toast('整理好了'); return }
+      const j = await gas('list'), pg = (j.prog || {})[c.id] || {}; if (cur() !== me) return; if (pg.st) { st = pg.st; paint(st === 'err' ? 'run' : st, pg.msg) }
+      if (st === 'err' && last !== 'err') { $('#pe').innerHTML = `<b style="color:var(--red)">${esc(pg.msg)}</b> <button class="lnk" id="rt">再試一次</button>`; $('#rt').onclick = async () => { await gas('kickfirst'); t0 = Date.now(); st = 'q'; paint('q', '已重新叫醒雲端') } } last = st;
+      if (!kicked && st === 'q' && Date.now() - t0 > 15e3) { kicked = true; gas('kickfirst').catch(() => { }); paint('q', 'Mac 沒有回應，改由雲端整理，約 2 分鐘') }
+      if (STIX[st] === 3 || Date.now() - t0 > 100e3) {
+        delete C[c.id]; let ok = null; try { ok = await getCase(c.id) } catch (e) { }
+        if (ok) { paint('ready', '完成'); clearInterval(tick); await new Promise(r => setTimeout(r, 350)); if (cur() !== me) return; CASES = CASES.filter(x => x.id !== c.id).concat(pendEntry(c)); STACK = [['home'], ['case', { id: c.id, tab: 'sum' }]]; render(); return }
       }
     } catch (e) { }
-    await new Promise(ok => setTimeout(ok, 4000));
+    await new Promise(ok => setTimeout(ok, 1500));
   }
 };
+const pendEntry = c => ({ id: c.id, t: c.name, d: c.type === 'tw' ? (c.court || '') + ' ' + (c.no || '') + '・你新增的追蹤' : '美國聯邦法院・你新增的追蹤', type: c.type, user: 1 });
 V.live = async ({ c }) => topbar(c.name) + `<div class="panel" style="margin-top:12px"><div class="small muted">${c.dockets.length} 個案卷・${esc(new Date(c.at).toLocaleDateString('sv'))} 起追蹤。下面是法院即時公開的文件清單；雲端每天會抓全文，整理成完整案卷。</div></div><div id="lv"><div class="empty">讀取案卷中…</div></div><div style="padding:0 14px"><button class="btn" id="stop" style="width:100%;color:var(--red)">停止追蹤</button></div>`;
 A.live = async ({ c }) => {
   $('#stop').onclick = async () => { if (!confirm('停止追蹤「' + c.name + '」？')) return; try { await gas('del', { id: c.id }); toast('已停止'); STACK = [['home']]; render() } catch (e) { toast(e.message) } };
@@ -255,7 +195,7 @@ const TAB = {}, TABA = {};
 const TABS = [['sum', '總覽'], ['board', '關係板'], ['map', '地圖'], ['time', '時間軸'], ['news', '動態'], ['docs', '卷宗']];
 V.case = async ({ id, tab }) => {
   if (!CASES.length) { CASES = await load('index'); applyNames() }
-  const d = await getCase(id), c = CASES.find(x => x.id === id) || { t: id };
+  if (typeof CS !== 'undefined') CS.sleepEnd(); const d = await getCase(id), c = CASES.find(x => x.id === id) || { t: id };
   const tabs = TABS.filter(([k]) => k !== 'map' || (window.MAPOK && MAPOK(d)));
   if (!tabs.some(x => x[0] === tab)) tab = 'sum';
   const sn = LS.get('seenN_' + id, null), seen = LS.get('seen_' + id, null);

@@ -11,7 +11,7 @@ T = [
  ('黃子佼 性影像', tw('TPDM,113,矚易,1')), ('台積電2奈米洩密', tw('IPCM,114,刑國營訴,1')), ('大立光 先進光 營業秘密', tw('IPCV,102,民營訴,6')), ('國務機要費', tw('TPDM,97,金矚重訴,1', 'TPHM,98,矚上重訴,60', 'TPHM,99,矚上重更(一),3')),
  ('林益世索賄', tw('TPDM,101,金訴,47', 'TPHM,102,金上重訴,21')), ('88會館', tw('PCDM,112,金重訴,4')), ('im.B 詐騙', tw('TPDM,112,金重訴,42')), ('鄭再由 刺警', tw('CYDM,108,重訴,6')),
  ('小玉換臉', tw('PCDM,111,審訴,356', 'TPHM,111,上訴,3787')), ('剴剴案', tw('TPDM,113,國審訴,1', 'TPHM,114,國審上重訴,4')), ('台積電兩奈米', tw('IPCM,114,刑國營訴,1')), ('李承翰 警察', tw('CYDM,108,重訴,6')),
- ('SOGO案 李恆隆', tw('TPHM,99,金上重更(一),4', 'TPHM,93,金上重訴,6')), ('魏應充 黑心油', tw('IPCM,105,刑智上易,38', 'TCHM,106,上訴,714')),
+ ('SOGO案 李恆隆', tw('TPHM,99,金上重更(一),4', 'TPHM,93,金上重訴,6')), ('魏應充 黑心油', tw('IPCM,105,刑智上易,38', 'TCHM,106,上訴,714', 'CHDM,104,訴,314')),   # 劣質油品有三件平行刑案，都算對
  ('113年度金訴字第51號', tw('TPDM,113,金訴,51')), ('臺北地院112年度矚重訴字第1號', tw('TPDM,112,矚重訴,1')), ('102民營訴6', tw('IPCV,102,民營訴,6')), ('沈伯洋告傅崐萁', tw('TPDV,114,訴,4942')),
  ('致茂電子 固緯電子', tw('IPCV,114,民公訴,11')), ('精繪科技 莿桐鄉公所', tw('TCBA,115,訴,57')), ('高虹安', tw('TPDM,112,矚重訴,1')),
  ('輝達走私', LIAW), ('陳志 太子集團', CHEN), ('SBF', us(r'^(united states|u\.?s\.?a?).*bankman', 'S.D. New York')), ('孟晚舟', us(r'(huawei|meng)', 'E.D. New York')), ('Google 反壟斷', us(r'united states.*google', '(Columbia|E.D. Virginia)')),
@@ -22,7 +22,10 @@ H = [
  ('小燈泡', tw('SLDM,105,重訴,9', 'TPHM,106,上重訴,14')), ('一銀盜領', tw('TPDM,105,訴,426', 'TPHM,106,上訴,593')), ('朱學恒強吻鍾沛君', tw('TPDM,112,侵訴,103')), ('張彥文', tw('TPDM,103,侵重訴,1', 'TPHM,105,侵上重訴,1')),
  ('炎亞倫 耀樂', tw('SLDM,112,訴,543', 'TPHM,113,上訴,4516')), ('洪仲丘', tw('TYDM,102,軍重訴,3')), ('鍾文智', tw('TPDM,104,金重訴,16')), ('RCA 工殤', tw('TPDV,95,重訴更一,4')), ('學甲槍擊', tw('TNDM,112,矚訴,1')),
  ('金地環保 瀚霖營造', tw('KSDV,111,建,76')), ('北車刺警', tw('TPDM,110,訴,509')), ('吹牛老爹', us(r'united states.*combs', 'S.D. New York')), ('郭文貴', us(r'united states.*(kwok|guo)', 'S.D. New York')),
- ('Elizabeth Holmes Theranos', us(r'(united states.*(holmes|balwani)|holmes)', '(N.D. California|Ninth)')), ('孫雯 霍楚', us(r'united states.*sun', 'E.D. New York')), ('王大明告外星人', NONE)]
+ ('Elizabeth Holmes Theranos', us(r'(united states.*(holmes|balwani)|holmes)', '(N.D. California|Ninth)')), ('孫雯 霍楚', us(r'united states.*sun', 'E.D. New York')), ('王大明告外星人', NONE),
+ # 第二批保留題（暱稱／縮寫／中文譯名／兩個對象）：規則改完後才加，答案取自維基百科引用字號與美國法院案號
+ ('媽媽嘴 謝依涵', tw('SLDM,102,矚重訴,1')), ('台開案 趙建銘', tw('TPSM,110,台上,1342')), ('城中城大火', tw('TPSM,112,台上,4689')), ('矮子古茲曼', us(r'united states.*(guzman|zambada|beltran)', 'E.D. New York')), ('權道亨 Terra', us(r'united states.*kwon', 'S.D. New York')),
+ ('馬多夫', us(r'(united states.*madoff|madoff)', 'S.D. New York')), ('Shkreli', us(r'united states.*shkreli', 'E.D. New York')), ('紐約時報 OpenAI', us(r'(new york times).*(microsoft|openai)', 'S.D. New York')), ('SEC 馬斯克', us(r'(securities and exchange|s\.?e\.?c).*(musk|tesla)', '(S.D. New York|Columbia)')), ('Assange', us(r'(united states.*assange)', '(Virginia|Mariana)'))]
 CH = os.path.join(ROOT, '_private', 'eval_chain.json')
 def chains():
     if os.path.exists(CH): return json.load(open(CH))

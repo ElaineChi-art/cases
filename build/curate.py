@@ -196,6 +196,8 @@ def eta_min(docs): return max(6, min(45, 5 + sum(len(z['text']) for z in docs) /
 def prompt(case, meta, docs, old, problems):
     lst = '\n'.join(f"- {z['jid']}｜{z['court']} {z['no']} {z['kind']}｜{z['date']}｜{len(z['text'])} 字｜raw/{case}/{z['jid'].replace(',', '_')}.json" for z in docs)
     hidden = meta.get('hidden') or []
+    import parse
+    cm = '\n'.join(f"    - {n}：圖片 {p['src']}｜credit「{p['credit']}／裁切」｜url {p['url']}｜lic {p['lic']}" for n, p in parse.photos_for([z['jid'] for z in docs]).items()) or '    （這個案件沒有）'
     return f"""你是台灣法律研究助理，要把一個使用者新增追蹤的案件，整理成和本 App 旗艦案例（c1 京華城案、c4 台積電2奈米案、udda61a9e 沈伯洋訴傅崐萁案）同等品質的「深度整理」。工作目錄是 ~/Projects/cases。
 
 ## 案件
@@ -238,7 +240,9 @@ def prompt(case, meta, docs, old, problems):
   · 立法委員：執行 python3 build/curate.py ly <姓名>，會給你照片網址、credit、lic（立法院網站資料開放宣告）。
   · 總統府 Flickr（CC BY 2.0）、各級政府網站且其「網站資料開放宣告」明載無償、得再授權者（例：臺北市政府、臺中市政府）：要用 WebFetch 打開該機關的開放宣告頁確認後才可用，lic 寫明宣告內容與網址。
   · 美國聯邦政府文件／新聞稿照片：說明 17 U.S.C. §105 與照片來源。
-  · 新聞媒體、維基百科、社群網站、私人網站的照片一律不可用。
+  · 維基共享資源：只能用下面「已核對授權」清單裡的（已確認是本人、授權允許再利用），不可自行另找。
+{cm}
+  · 新聞媒體、維基百科其他圖片、社群網站、私人網站的照片一律不可用。
 - 下載：python3 build/curate.py photo <圖片網址> <英文小寫-slug>（例 fu-kun-chi），然後用 Read 打開 docs/img/people/<slug>.jpg 確認是本人正臉、裁切合理。
 - photos 的 key 必須等於該人 chart.boxes 的 node；內容 {{src:"img/people/<slug>.jpg", credit, url, lic}}。
 - 一般民眾、非公眾人物、找不到授權明確官方照片者：不要放照片（App 會用姓氏字卡）。

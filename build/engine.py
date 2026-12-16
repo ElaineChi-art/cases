@@ -128,9 +128,10 @@ class Jud:
             with _gate: buf = NET.req(FJ + u + urllib.parse.quote(jid), stop=stop, timeout=15)
             i = find(buf)
             h = buf[max(0, i - 5):].decode('utf-8', 'ignore') if i >= 0 else ''
-            if len(re.sub(r'<[^>]+>|\s', '', h)) > 200: break
+            if 'minZoom' not in h and len(re.sub(r'<[^>]+>|\s', '', h)) > 60: break
+            h = ''
         h = re.sub(r'<[^>]*$', '', h); t = html.unescape(re.sub(r'<[^>]+>', '', re.sub(r'<br\s*/?>|</div>|</p>', '\n', h)))
-        t = re.sub(r'^[^>]*>', '', t)[:6000]; s.cache[ck] = (time.time(), t); return t
+        t = re.sub(r'^[^>]*>', '', t)[:6000]; m = re.search(r'(法院|分院|法庭)[^\n，。]{0,12}(判決|裁定|決定書)[^\n，。]{0,30}\n', t); t = t[m.start():] if m else t; s.cache[ck] = (time.time(), t); return t
 J = Jud()
 
 # ── 當事人與名稱 ──
@@ -139,7 +140,7 @@ DF = ('被告', '被上訴人', '再審被告', '相對人', '被抗告人', '�
 GOVT = re.compile(r'(檢察署|檢察官|法院)')
 def parties(text):
     out = []
-    for p in parse.parties(text[:6000]):
+    for p in parse.parties(re.split(r'主[\s　\xa0]*文', text[:6000])[0][:4000]):
         n = re.sub(r'[（(].*$', '', sq(p['name']))
         if 2 <= len(n) <= 40 and not GOVT.search(n) and not re.search(r'[，。；：！？「」＞<>="]|^(兼|即|上|共|等|並|均|亦|僅)|律師', n) and not any(o['name'] == n for o in out): out.append({'role': p['role'], 'name': n})
     return out
@@ -193,9 +194,24 @@ def cluster(items, top=8, jud=None, boost=None):
         c = next((c for c in out if c['ks'] & ks), None)
         if c: c['ks'] |= ks; c['w'] = max(c['w'], weight(its) + (boost(its) if boost else 0)); c['items'] += its; c['his'] += [x for x in h if x['desc'] not in {y['desc'] for y in c['his']}]
         else: out.append({'ks': ks, 'w': weight(its) + (boost(its) if boost else 0), 'items': list(its), 'his': list(h)})
-    for c in out: c['w'] += min(3, math.log2(1 + len(c['ks'])) * .8)
+    for c in out:
+        c['w'] += min(3, math.log2(1 + len(c['ks'])) * .8)
+        if all(MINOR.match(k.split(',')[2]) for k in c['ks']): c['w'] -= 6      # 只有本票、支付命令、聲請這類小裁定
     return sorted(out, key=lambda c: -c['w'])[:top]
 DN = re.compile(r'^(.*?)\s*(\d{2,3})\s*年度\s*(.*?)\s*字第\s*(\d+)\s*號(.*?)\((\d+)\.(\d+)\.(\d+)\)')
+def tier(ct, w):
+    """審級名稱看法院也看字別：智財法院、高等行政法院、地院合議庭都可能是一審或二審"""
+    if ct.startswith('最高行政'): return '最高行政法院'
+    if ct.startswith('最高'): return '三審'
+    if '高等行政' in ct or '智慧財產' in ct: return '二審' if '上' in w else '一審'
+    if '高等法院' in ct: return '二審'
+    return '二審' if re.search(r'簡上|上易', w) else '一審'
+def same(w, n):
+    """查的名字和抬頭當事人是不是同一個：自然人要完全相同（容許「即某某商行」），公司可只打簡稱"""
+    a, b = norm(w).replace('恆', '恒'), norm(n).replace('恆', '恒')
+    if a == b or re.match(re.escape(a) + r'(即|兼|（|\()', b): return True
+    org = len(b) >= 5 or re.search(r'[a-z]', b)
+    return bool(org and (a in b or (len(CORP.sub('', b)) >= 4 and CORP.sub('', b) in a)))
 def card(c, jud=None, want=(), quick=False):
     """案件 → 結果卡。抬頭讀最有代表性的一份判決（優先一審、最近）。"""
     jud = jud or J; J_ = []
@@ -223,14 +239,13 @@ def card(c, jud=None, want=(), quick=False):
     ds = {}
     for x in J_:
         k = x['court'] + x['no']; o = ds.setdefault(k, {'c': x['court'], 'n': x['no'], 'k': key(x['jid']) if x['jid'] else '', 'n_': 0, 'd': ''}); o['n_'] += 1; o['d'] = max(o['d'], x['d']); o['k'] = o['k'] or (key(x['jid']) if x['jid'] else '')
-    lvname = lambda ct: '三審' if ct.startswith('最高') else '二審' if '高等' in ct and '地方庭' not in ct else '一審'
     hi = [x for x in J_ if not x['jid'] and re.match(r'^(上|台上|重上|矚上|金上|原上|更)', x['w'])]
     newest = max(J_, key=lambda x: x['d'])
     st = ''
-    if top: st = f"{lvname(top['court'])}已判決（{int(top['d'][:4]) - 1911}.{top['d'][4:6]}.{top['d'][6:]}）"
+    if top: st = f"{tier(top['court'], top['w'])}已判決（{int(top['d'][:4]) - 1911}.{top['d'][4:6]}.{top['d'][6:]}）"
     elif newest: st = f"最近裁定（{int(newest['d'][:4]) - 1911}.{newest['d'][4:6]}.{newest['d'][6:]}）"
     names = [p['name'] for p in P]
-    hit = [w for w in want if any(norm(w) in norm(n) or (len(n) > 5 and norm(CORP.sub('', n)) in norm(w)) for n in names)]
+    hit = [w for w in want if any(same(w, n) for n in names)]
     yr = min(x['d'] for x in J_)[:4] + (('–' + max(x['d'] for x in J_)[:4]) if max(x['d'] for x in J_)[:4] != min(x['d'] for x in J_)[:4] else '')
     return {'type': 'tw', 't': plain_name(P, cause, crim), 'd': '', 'cause': sq(cause), 'p': P[:12], 'np': len(P), 'y': yr, 'st': st, 'main': rep['jid'], 'court': rep['court'], 'no': rep['no'],
             'dk': sorted(ds.values(), key=lambda o: o['d']), 'nd': len(J_), 'hit': hit, 'w': round(c['w'] + (6 if hit else -2 if want else 0), 1), 'src': '司法院裁判書系統'}
@@ -316,6 +331,8 @@ def people_in(titles, top=6):
 def resolve(q, hints=None, emit=None, known=None, limit=3):
     """回傳 {cards:[…], total, byNo, note}。hints：App 在手機上從維基百科先找到的人名；known(card)→ 可補上常用案名。emit(部分結果) 先送。"""
     t0 = time.time(); hints = [h for h in (hints or []) if 2 <= len(h) <= 24][:5]; no = parse_no(q); q0 = core(q)
+    solo = sq(q0) in hints      # 維基百科有這個人的本人條目：打的就是人名，只認抬頭當事人，不走新聞猜測
+    hints = [h for h in hints if h != sq(q0)]
     if no:
         r = J.search(no=no, pages=2); ex0 = cf.ThreadPoolExecutor(4)
         ki = r['items']
@@ -328,18 +345,18 @@ def resolve(q, hints=None, emit=None, known=None, limit=3):
     def add(items, w, names):
         for x in items:
             o = pool.setdefault(x['jid'], dict(x, s=0, nm=set())); o['s'] = max(o['s'], w); o['nm'] |= set(names)
-    def role(n, extra, w):
+    def role(n, extra, w, bon=4):
         r = J.search(role_kw(n), pages=2); it = r['items']
         want[n] = max(want.get(n, 0), w); add(it, w, [n])
         if extra and it:
             r2 = J.search(role_kw(n, extra), pages=1)
-            add(r2['items'], w + 4, [n])
+            add(r2['items'], w + bon, [n])
         return len(it)
-    F = []; names1 = []
+    F = []; names1 = []; TN = {}; both = set()
     nt_ = [t for t in toks if not TOPIC.match(t)] or toks
     for i, t in enumerate(nt_[:3]):
         rest = [x for x in toks if x != t]
-        NC = name_cands(t)
+        NC = name_cands(t); TN[t] = [n for n, _ in NC[:3]]
         def chain(NC=NC, rest=rest):      # 三字名查得到就不再試兩字名（避免「高虹」這種假名）
             for j, (n, e) in enumerate(NC[:3]):
                 names1.append(n)
@@ -348,8 +365,19 @@ def resolve(q, hints=None, emit=None, known=None, limit=3):
         F.append(ex.submit(chain))
     for h in hints:
         if h not in names1: F.append(ex.submit(role, h, '', 5.5)); names1.append(h)
-    if len(toks) > 1: F.append(ex.submit(lambda: add(J.search('&'.join(toks[:3]), pages=2)['items'], 3, [])))
+    if len(nt_) > 1: F.append(ex.submit(lambda: (lambda it: (both.update(key(x['jid']) for x in it), add(it, 14, [])))(J.search('&'.join(nt_[:3]), pages=2)['items'])))      # 兩個名字同時出現的裁判
+    elif len(toks) > 1: F.append(ex.submit(lambda: add(J.search('&'.join(toks[:3]), pages=2)['items'], 8, [])))
     ft = ex.submit(lambda: J.search(q0, pages=3) if len(toks) == 1 else {'total': 0, 'items': []})
+    def covers(c, nt=()):
+        """打了幾個詞，就要每個詞都對得上這件案子：抬頭當事人、維基對到的本名、兩詞同時出現的裁判，或新聞標題把這個詞和當事人寫在一起"""
+        if not c['hit']: return False
+        if len(nt_) < 2: return True
+        ks = {d['k'] for d in c['dk']}; ns = [p['name'] for p in c['p']]; un = 0
+        for t in nt_[:3]:
+            if any(same(n, x) for n in TN.get(t, [t]) for x in ns) or norm(t) in norm(c['t'] + c['cause']) or ks & both: continue
+            if any(norm(t) in norm(x['t']) and any(len(n) >= 3 and CORP.sub('', n) in x['t'] for n in ns) for x in nt): continue
+            un += 1
+        return un == 0 or (un == 1 and any(h in c['hit'] for h in hints))
     def settle(fs, sec):
         d = time.time() + sec
         for f in fs:
@@ -359,10 +387,13 @@ def resolve(q, hints=None, emit=None, known=None, limit=3):
     def build(final):
         its = list(dict(pool).values())
         if not its: return []
-        bo = lambda g: max(x['s'] for x in g) + 1.5 * (len(set().union(*[x['nm'] for x in g])) - 1)
+        bo = lambda g: max(x['s'] for x in g) + 6 * (len(set().union(*[x['nm'] for x in g])) - 1)
         cl = cluster(its, top=6, boost=bo)
         W = sorted(want, key=lambda n: -want[n])
         cs = [c for c in within(lambda c: card(c, want=W), cl, 6, None) if c]
+        two = len([n for n in names1 if n in want and want[n] >= 5 and len(n) >= 2]) >= 2 and len(nt_) >= 2      # 打了兩個當事人：兩個都在的案件優先
+        for c in cs:
+            if two: c['w'] = round(c['w'] + (9 if len(c['hit']) >= 2 else -9), 1)
         cs.sort(key=lambda c: -c['w'] - 2 * (len(c['hit']) - 1))
         return cs
     if emit and pool:      # 先出第一批：只讀最像的 3 個案號的抬頭（歷審清單隨後補）
@@ -374,11 +405,11 @@ def resolve(q, hints=None, emit=None, known=None, limit=3):
             for f in cf.as_completed(fs):
                 try: c = f.result()
                 except Exception: continue
-                if c and c['hit'] and not done:
+                if c and covers(c) and not done:
                     got.append(c); emit({'cards': merge(sorted(got, key=lambda c: -c['w'])), 'part': True})
         done = []; th = threading.Thread(target=pre, daemon=True); th.start()
     else: done = []
-    cards = build(False); good = [c for c in cards if c['hit']]; done.append(1)
+    cards = build(False); good = [c for c in cards if covers(c)]; done.append(1)
     if good and emit: emit({'cards': merge(good)[:limit], 'part': True})
     # 直接查人名沒有把握 → 看新聞在講誰
     nt = []
@@ -386,15 +417,19 @@ def resolve(q, hints=None, emit=None, known=None, limit=3):
     except Exception as e: print('新聞', e, file=sys.stderr)
     qk = [t for t in toks]; rel = [x['t'] for x in nt if any(norm(t) in norm(x['t']) for t in qk)] or [x['t'] for x in nt[:20]]
     ppl = people_in(rel) if len(rel) >= 3 else []
+    if not good and len(nt_) > 1: good = [c for c in cards if covers(c, nt)]
     new = [(n, s) for n, s in ppl if n not in want and not any(n in w or w in n for w in want if want[w] >= 5 and good)]
-    if not good or (new and max(len(c['dk']) for c in good) < 2):
-        FF = [ex.submit(role, n, '', 2 + 10 * s) for n, s in new[:4]]
+    direct = set(names1); tp = [t for t in toks if TOPIC.match(t)] and nt_ != toks      # 「李承翰 警察」：同名的人很多，又有事件線索 → 一併看新聞裡和他一起出現的當事人
+    if not solo and not good or (not solo and new and tp and new[0][1] >= .2) or (not solo and new and max(len(c['dk']) for c in good) < 2):
+        FF = [ex.submit(role, n, nt_[0] if tp else '', 2 + 10 * s, 12 if tp else 4) for n, s in new[:4]]
         try: r = ft.result(5); add(r['items'], 0, [])
         except Exception: r = {'total': 0}
         settle(FF, 7); cards = build(True)
-    ok = [c for c in cards if c['hit']]
+    # 從新聞猜到的人名：同名的民事、本票案件很多，只有刑事、或同時對上兩個人，或裁判裡真的有這個詞才算
+    def fit(c): return bool(set(c['hit']) & direct) or len(c['hit']) >= 2 or c['main'].split(',')[0][3:4] == 'M' or any(norm(q0) in norm(x.get('snip', '')) for x in pool.values() if key(x['jid']) in {d['k'] for d in c['dk']})
+    ok = [c for c in cards if covers(c, nt) and fit(c)]
     # 沒有任何當事人相符：只在「全文提到」而且篇幅集中時當作「可能相關」，否則老實說查不到
-    if not ok:
+    if not ok and not solo and len(nt_) < 2:
         m = [c for c in cards if any(norm(q0) in norm(x.get('snip', '') + x['title']) for x in [pool[k] for k in pool if key(k) in {d['k'] for d in c['dk']}])]
         ok = [dict(c, weak=True) for c in m[:limit]]
     ok = merge(ok)

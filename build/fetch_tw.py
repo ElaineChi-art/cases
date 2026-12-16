@@ -58,11 +58,11 @@ if __name__ == '__main__':
         except Exception as e: print('上級審歷審清單暫時讀不到', e)
     json.dump({'case': case, 'main': main, 'his': his, 'checked': time.strftime('%Y-%m-%d %H:%M')}, open(os.path.join(d, '_index.json'), 'w'), ensure_ascii=False, indent=1)
     new = 0; ids = [h['jid'] for h in his if h['jid']]
-    for j in ids:
+    def one(j):
         f = os.path.join(d, j.replace(',', '_') + '.json')
-        if os.path.exists(f): continue
-        try:
-            json.dump(fetch(j), open(f, 'w'), ensure_ascii=False); new += 1; time.sleep(1.5)
-        except Exception as e:
-            print('失敗', j, e)
+        if os.path.exists(f): return 0
+        try: json.dump(fetch(j), open(f, 'w'), ensure_ascii=False); time.sleep(.6); return 1
+        except Exception as e: print('失敗', j, e); return 0
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(3) as ex: new = sum(ex.map(one, ids))
     print(case, '歷審', len(his), '可下載', len(ids), '新抓', new)

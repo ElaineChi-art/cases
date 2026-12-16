@@ -16,7 +16,7 @@ def parties(text):
         L = out.setdefault(role, [])
         if name not in L: L.append(name)
     return out
-UA = {'User-Agent': 'case-tracker/1.0 (personal legal research; contact via github ElaineChi-art)'}
+UA = {'User-Agent': 'case-tracker/1.0 (personal legal research)'}
 def wiki_search(q, n=8, tries=3):
     for k in range(tries):
         try: return _wiki(q, n)

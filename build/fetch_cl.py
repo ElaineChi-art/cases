@@ -47,7 +47,7 @@ def ia_base(title, court):
     return hits
 
 if __name__ == '__main__':
-    cid = sys.argv[1]; cfg = next(c for c in json.load(open(os.path.join(ROOT, 'data_src', 'cases.json'))) if c['id'] == cid)
+    FAST = '--fast' in sys.argv; cid = sys.argv[1]; cfg = next(c for c in json.load(open(os.path.join(ROOT, 'data_src', 'cases.json'))) if c['id'] == cid)
     d = os.path.join(ROOT, 'raw', cid); os.makedirs(d, exist_ok=True)
     kw = [k.lower() for k in cfg.get('kw', [])]; need = int(cfg.get('need', 2 if len(kw) >= 2 else 1))
     dockets = set(cfg.get('dockets', []))
@@ -71,6 +71,9 @@ if __name__ == '__main__':
             old = json.load(open(f)) if os.path.exists(f) else None
             if old and (old.get('text') or old.get('tries', 0) >= 3): continue
             p = None
+            if FAST:   # 先出目錄：只記案卷清單，全文下一輪補
+                if not old: json.dump(dict(e, text='', pdf='', desc='', tries=0), open(f, 'w'), ensure_ascii=False); new += 1
+                continue
             if not blocked:
                 try: p = page(e['url']); time.sleep(8)
                 except Exception as ex: print('文件頁暫時抓不到：', ex); blocked = True
@@ -88,7 +91,7 @@ if __name__ == '__main__':
                 if t is not None: p = dict(p or {'desc': ''}, pdf=u, text=t)
             rec = dict(e, **(p or {'text': '', 'pdf': '', 'desc': ''}), tries=(old or {}).get('tries', 0) + (0 if p and p.get('text') else 1))
             json.dump(rec, open(f, 'w'), ensure_ascii=False); new += 0 if old else 1
-        time.sleep(2)
+        time.sleep(.5 if FAST else 2)
     J['pdfbase'] = base
     J.update({'cl_checked': time.strftime('%Y-%m-%d %H:%M'), 'dockets': sorted(dockets)}); json.dump(J, open(ix, 'w'))
     print(cid, 'CourtListener 案卷', sorted(dockets), '新文件', new)

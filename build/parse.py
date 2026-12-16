@@ -342,6 +342,8 @@ def build(case):
         g['edges'] = [e for e in g['edges'] if e['from'] in ids and e['to'] in ids]
         out['graph'] = g; out['graph_dropped'] = len(bad)
         if bad: print('引句對不上、已剔除：', len(bad), bad[:5])
+    ph = photos_for([z['jid'] for z in docs])
+    if ph: out['photos'] = ph
     attach_story(out, case, docs, idx['main'])
     if 'story' not in out: autosum(out, docs, idx['main'])
     autofill(out, case)
@@ -352,6 +354,26 @@ def build(case):
     print(case, '裁判', len(docs), '未公開', len(hidden), '圖', len(out.get('graph', {}).get('edges', [])) if 'graph' in out else '-')
     return out
 
+_NB = None
+def notable():
+    """知名案件索引（加密檔），用來取案件當事人的授權照片"""
+    global _NB
+    if _NB is None:
+        _NB = []
+        try:
+            import base64, gzip
+            from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+            k = os.environ.get('MM_KEY') or open(os.path.expanduser('~/Library/Kaoshi/cases-key.txt')).read().strip(); b = open(os.path.join(ROOT, 'docs', 'data', 'notable.enc'), 'rb').read()
+            _NB = json.loads(gzip.decompress(AESGCM(base64.urlsafe_b64decode(k + '=' * (-len(k) % 4))).decrypt(b[:12], b[12:], b'cases')))['L']
+        except Exception as e: print('索引讀不到', repr(e)[:80])
+    return _NB
+def photos_for(jids):
+    """依案號對到索引裡的案件 → {當事人姓名: {src, credit, url, lic}}；只有維基共享資源、授權允許再利用、且條目本身連到的本人"""
+    ks = {','.join(j.split(',')[:4]) for j in jids if j}
+    for e in notable():
+        if e.get('img') and ks & {d[2] for d in e['dk']}:
+            return {n: {'src': i['src'], 'credit': f"{i.get('by') or '維基共享資源'}（維基共享資源）", 'url': i['url'], 'lic': i['lic']} for n, i in e['img'].items()}
+    return {}
 def build_us(case):
     """美國案件：起訴書＋司法部新聞稿 → 同樣的案件檔格式"""
     d = os.path.join(ROOT, 'raw', case); idx = json.load(open(os.path.join(d, '_index.json')))

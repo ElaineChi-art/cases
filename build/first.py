@@ -13,7 +13,8 @@ def gas(body):
 def prog(i, st, msg): gas({'a': 'prog', 'id': i, 'st': st, 'msg': msg}); print(i, st, msg)
 mode = sys.argv[1] if len(sys.argv) > 1 else 'fetch'
 if mode == 'fetch':
-    L = gas({'a': 'list'}).get('cases', [])
+    R = gas({'a': 'list'}); L = R.get('cases', []); P = R.get('prog') or {}
+    L = [c for c in L if not (P.get(c['id'], {}).get('st') in ('run', 'got', 'ready', 'pub') and time.time() * 1000 - P[c['id']].get('at', 0) < 240e3)]   # 4 分鐘內有進度＝Mac 正在做
     todo = [c for c in L if not os.path.exists(os.path.join(ROOT, 'docs', 'data', c['id'] + '.enc'))]
     if not todo: print('沒有待整理的新案件')
     for c in todo:

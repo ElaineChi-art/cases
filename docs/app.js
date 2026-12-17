@@ -390,6 +390,10 @@ A.read = async ({ id, jid, pos, ql, q }) => {
     else h = esc(tx);
     rd.innerHTML = fx(h); return 0;
   };
+  if (q && (pos == null || pos < 0)) { // 引句被原文的換行或空白切開：去掉空白後整句比對，再換算回原文位置
+    const ix = [], sk = /[\s\u3000]/; let ns = ''; for (let i = 0; i < NX.length; i++) if (!sk.test(NX[i])) { ix.push(i); ns += NX[i] }
+    const qs = q.normalize('NFKC').replace(/[\s\u3000]/g, ''), k = qs ? ns.indexOf(qs) : -1; if (k >= 0) { pos = ix[k]; ql = ix[k + qs.length - 1] + 1 - pos }
+  }
   let cu = 0, tot = 0; const run = () => { tot = paint($('#q').value.trim(), cu); const h = $('#hit'); if (h) h.scrollIntoView({ block: 'center' }) };
   if (q && (pos == null || pos < 0)) { // 引句與原文只差空白／全半形：用引句前段搜尋定位
     const qq = q.normalize('NFKC').replace(/\s+/g, ' ').trim(); let k = 18; while (k > 6 && NX.indexOf(qq.slice(0, k)) < 0) k -= 3; $('#q').value = qq.slice(0, k); setTimeout(run, 60);

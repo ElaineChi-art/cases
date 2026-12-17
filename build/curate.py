@@ -393,8 +393,9 @@ def git_sync():
 
 def publish(case, st):
     sh(['python3', 'build/parse.py', case])
+    sh(['python3', 'build/hearing.py', 'run'], check=False, timeout=240)
     sh(['python3', 'build/enc.py'])
-    files = [f'data_src/{case}_story.json.enc', f'data_src/{case}_story.json.enc.sha', f'docs/data/{case}.enc', f'docs/data/{case}.enc.sha', f'docs/data/{case}_text.enc', f'docs/data/{case}_text.enc.sha']
+    files = ['docs/data/hearings.enc', 'docs/data/hearings.enc.sha', f'data_src/{case}_story.json.enc', f'data_src/{case}_story.json.enc.sha', f'docs/data/{case}.enc', f'docs/data/{case}.enc.sha', f'docs/data/{case}_text.enc', f'docs/data/{case}_text.enc.sha']
     files += ['docs/' + p['src'] for p in (st.get('photos') or {}).values()]
     sh(['git', 'add', '--', *[f for f in files if os.path.exists(os.path.join(ROOT, f))]])
     if sh(['git', 'diff', '--cached', '--quiet'], check=False).returncode == 0: log(case, '沒有變化'); return False

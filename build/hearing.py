@@ -42,7 +42,10 @@ def dockets(d):
     ks = [k for k in ks if not re.search('聲|科控|偵|全', k[2])] + [k for k in ks if re.search('聲|科控', k[2])][:4]
     return [(c, sysc, y, w, n) for c, y, w, n in ks[:18]]
 def run():
-    import os, glob
+    import os, glob, socket
+    # 司法院庭期表不接受國外連線（GitHub 雲端連不上）：先試一次，連不上就立刻結束，不可拖住每日更新
+    try: socket.create_connection(('csdi3.judicial.gov.tw', 443), 8).close(); urllib.request.urlopen(B + '.htm', timeout=15).read(200)
+    except Exception as e: print('庭期表連不上，保留上次結果', repr(e)[:80]); return
     ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); D = os.path.join(ROOT, 'docs', 'data'); C = Court(); out = {}; err = 0
     nm = {v: k for k, v in CRT.items() if len(k) > 2}; nm.update({v: f'臺灣{k}地方法院' for k, v in CRT.items() if len(k) == 2})
     old = {}
@@ -65,7 +68,7 @@ def run():
             for x in r.get('data') or []:
                 L.append({'d8': str(int(x['dudt'][:-4]) + 1911) + x['dudt'][-4:], 't': x['dutm'], 'court': nm.get(k[0], ''), 'no': f'{k[2]}年度{k[3]}字第{k[4]}號', 'room': x['dunm'], 'div': x['dpt'], 'kind': x['dukd'], 'cause': x['rsn']})
             time.sleep(.25)
-        if q and not ok and i in (old.get('L') or {}): out[i] = old['L'][i]; continue      # 法院系統沒回應：保留上次結果
+        if q and not ok: continue      # 法院系統沒回應：保留上次結果（out 已含舊資料），沒有舊資料就不寫，免得把「沒查到」說成「沒有庭期」
         out[i] = {'h': sorted(L, key=lambda x: x['d8'] + x['t']), 'n': ok, 'of': len(q), 'at': time.strftime('%Y-%m-%d %H:%M')}
     json.dump({'L': out}, open(D + '/hearings.json', 'w'), ensure_ascii=False); print('庭期', len(out), '件，未回應', err)
 if __name__ == '__main__':

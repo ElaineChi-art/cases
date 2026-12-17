@@ -507,6 +507,10 @@ def attach_story(out, case, docs, main):
     if st.get('figs'): st['figs'] = fix(st['figs'], 'figs')
     for ins in st.get('instances', []):
         ins['irac'] = fix(ins.get('irac', []), 'irac'); one(ins, 'rq', 'result')
+        for r in ins['irac']:
+            for w in r.get('why') or []: one(w, 'q', 'why')
+    for sg in st.get('stages', []):
+        for it in sg.get('items', []): one(it, 'q', 'stages')
     out['story'] = st
     if bad: print(case, '摘要引句對不上、已剔除：', len(bad), bad[:5])
 

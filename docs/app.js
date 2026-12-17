@@ -241,17 +241,18 @@ const srcTag = s => `<b class="${/法院|司法院/.test(s) && !/檢察/.test(s)
 
 /* ── 總覽 ── */
 TAB.sum = async (d, id, c) => {
-  REG.length = 0;
+  REG.length = 0; const SG = LINES.stages(d)[cur()[1].sg] ? cur()[1].sg : -1;
   const S = d.story || {}, Q = S.quick, I = S.instances || [], F = S.facts || [], au = d.auto || {}, s = status(d), us = isUS(d);
   const L = au.latest, J = au.judg, main = d.docs.find(x => x.jid === d.main) || d.docs[0] || {};
   let h = `<div class="panel" style="margin-top:14px;--st:var(${s.c})"><div class="ph">現況<span class="r mono" style="color:var(--ink3);font-weight:500">${esc((d.checked || '').slice(0, 16))} 檢查</span></div>
     <div class="now"><span class="dot"></span><div style="flex:1;min-width:0"><div class="st">${esc(s.label)}</div>
     ${L ? `<div class="d">最新文件：<span class="mono">${esc(L.date)}</span>　${esc(L.court)} ${esc(L.no)} ${esc(L.kind)}${L.cause ? '（' + esc(us && L.cause.length > 70 ? L.cause.split(/\. |\(/)[0].slice(0, 90) : L.cause) + '）' : ''}</div>` : ''}</div></div>
-    ${railHTML(s)}<div style="height:14px"></div>
+    ${LINES.stages(d).length ? `<div class="small muted" style="margin:14px 0 0">點線上的每一關，看那一關的內容</div>${LINES.line(d, s.c, SG)}` : railHTML(s) + '<div style="height:14px"></div>'}
+    ${SG >= 0 ? `<button class="lnk" data-sg="-1" style="margin:2px 0 4px">回到全案現況</button>${LINES.stage(d, SG)}` : ''}<div${SG >= 0 ? ' hidden' : ''}>
     ${J && J.ex && !(Q && Q.st) ? `<div class="small muted" style="margin-top:4px">${us ? '' : '最近一份判決主文摘錄'}（${esc(J.court)} ${esc(J.date)}）</div><div class="ex">${esc(clean(J.ex))}${J.ex.length >= 220 ? '…' : ''} <button class="ref" data-doc="${esc(J.jid)}">全文</button></div>` : ''}
     ${Q && (Q.st || []).length ? `<dl class="st4">${Q.st.map(x => `<dt>${esc(x.k)}</dt><dd>${esc(x.v)}</dd>`).join('')}</dl><div class="credit">${au.asof ? `依 ${esc(us ? au.asof.slice(0, 4) : String(+au.asof.slice(0, 4) - 1911))}.${esc(au.asof.slice(4, 6))}.${esc(au.asof.slice(6))} 以前的${us ? '文件' : '裁判'}整理` : ''}${refQ(Q, 'q')}</div>` : Q && Q.now ? `<div class="small muted" style="margin-top:12px">整理摘要時的現況${au.asof ? `（依 ${esc(us ? au.asof.slice(0, 4) : String(+au.asof.slice(0, 4) - 1911))}.${esc(au.asof.slice(4, 6))}.${esc(au.asof.slice(6))} 以前的${us ? '文件' : '裁判'}）` : ''}</div><div style="font-size:14.5px;line-height:1.7;margin-top:4px">${esc(Q.now)}${refQ(Q, 'q')}</div>` : ''}
     ${J && J.ex && Q && Q.st ? `<details class="jex"><summary>看最近一份${us ? '文件' : '判決的主文'}（${esc(J.court)} ${esc(J.date)}）</summary><div class="ex">${esc(clean(J.ex))}${J.ex.length >= 220 ? '…' : ''} <button class="ref" data-doc="${esc(J.jid)}">全文</button></div></details>` : ''}
-    ${(au.newer || []).length ? `<button class="lnk" data-tabgo="news" style="margin-top:10px">之後又有 ${au.newer.length} 份新裁判或文件，點這裡看</button>` : ''}</div>`;
+    ${(au.newer || []).length ? `<button class="lnk" data-tabgo="news" style="margin-top:10px">之後又有 ${au.newer.length} 份新裁判或文件，點這裡看</button>` : ''}</div></div>`;
   h += await LINES.caseHear(id, (c || {}).t || '');
   if (Q) {
     h += `<div class="panel"><div class="ph">案情速覽</div><div class="lead">${esc(Q.one || '')}</div>
@@ -293,6 +294,8 @@ TAB.sum = async (d, id, c) => {
   return h + `<div class="src">${us ? '起訴內容為檢方指控，判決確定前推定無罪。' : ''}每段都附「原文」按鈕，引句經程式逐字比對${us ? '起訴書與法院文件' : '裁判'}才收錄；「最新文件」「新進展」為每日自動摘錄原文，不含推論。</div>`;
 };
 TABA.sum = id => {
+  const sl = $('.stl-in'), so = sl && (sl.querySelector('.on') || sl.querySelector('.c')); if (so) sl.scrollLeft = so.offsetLeft - sl.clientWidth / 2 + so.offsetWidth / 2;
+  $$('#tc [data-sg]').forEach(b => b.onclick = () => { const y = scrollY, far = b.closest('.sgf'); cur()[1].sg = +b.dataset.sg; render().then(() => { const el = $('.stl'); window.scrollTo(0, far && el ? Math.max(0, el.getBoundingClientRect().top + scrollY - 120) : y) }) });
   const cs = $('#curst');
   if (cs) {
     const me = cur(), t = setInterval(() => { if (cur() !== me || !document.body.contains(cs)) return clearInterval(t); poll() }, 20000);

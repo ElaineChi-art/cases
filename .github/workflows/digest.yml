@@ -43,4 +43,5 @@ jobs:
           git add data_src/digest_sent.json.enc data_src/digest_sent.json.enc.sha
           git diff --cached --quiet && exit 0
           git commit -qm "週報：記下已寄過的項目"
+          git stash -q -u || true
           for i in 1 2 3 4; do git pull -q --rebase -X theirs && git push -q && exit 0; sleep $((i*5)); done; exit 1

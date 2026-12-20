@@ -51,9 +51,9 @@ def main():
     first = not (sent and sent.get('docs'))   # 沒有紀錄（或上次在雲端沒讀到資料）都當第一次
     sent = sent or {'docs': [], 'news': []}
     S_doc, S_news = set(sent['docs']), set(sent['news'])
-    cut = TODAY - datetime.timedelta(days=7 if first else 60)
+    cut = TODAY - datetime.timedelta(days=14 if first else 60)
     for a in sys.argv:
-        if a.startswith('--days='): cut = TODAY - datetime.timedelta(days=int(a[7:]))   # 測試用   # 第一次只寄最近 7 天；之後最多回溯 60 天，避免資料重整時一次湧出舊裁判
+        if a.startswith('--days='): cut = TODAY - datetime.timedelta(days=int(a[7:]))   # 測試用   # 第一次只寄最近 14 天；之後最多回溯 60 天，避免資料重整時一次湧出舊裁判
 
     groups, all_doc, all_news = [], [], []
     for c in idx:

@@ -1,0 +1,30 @@
+name: llmprobe
+# 測試：GitHub 內建免費 AI（GitHub Models）在雲端的可用模型、單次字數上限、速度
+on: {workflow_dispatch: {}}
+permissions: {contents: read, models: read}
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - env: {GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}'}
+        run: |
+          python3 - <<'P'
+          import json,os,urllib.request,time
+          tk=os.environ['GH_TOKEN']
+          def call(m,n,mt=50):
+              b={"model":m,"messages":[{"role":"user","content":"法院判決"*n+"\n請用一句中文說上面重複了什麼詞"}],"max_tokens":mt}
+              r=urllib.request.Request('https://models.github.ai/inference/chat/completions',data=json.dumps(b).encode(),headers={'Authorization':'Bearer '+tk,'Content-Type':'application/json'})
+              t=time.time()
+              try:
+                  x=urllib.request.urlopen(r,timeout=180); h={k:v for k,v in x.headers.items() if 'limit' in k.lower() or 'remain' in k.lower()}; d=json.loads(x.read())
+                  return f"OK {time.time()-t:.1f}s usage={d.get('usage')} {h} :: {d['choices'][0]['message']['content'][:60]!r}"
+              except urllib.error.HTTPError as e: return f"HTTP {e.code} {e.read()[:250]!r}"
+              except Exception as e: return 'ERR '+repr(e)[:200]
+          try:
+              cat=json.loads(urllib.request.urlopen(urllib.request.Request('https://models.github.ai/catalog/models',headers={'Authorization':'Bearer '+tk}),timeout=60).read())
+              for c in cat: print('CAT',c['id'],c.get('rate_limit_tier'),c.get('limits'))
+          except Exception as e: print('CAT ERR',e)
+          for m in ['openai/gpt-4.1','openai/gpt-5','openai/gpt-4.1-mini','deepseek/deepseek-v3-0324','meta/llama-4-maverick-17b-128e-instruct-fp8','xai/grok-3']:
+              for n in [1000,6000,30000]:
+                  print(m,n,call(m,n)); time.sleep(3)
+          P

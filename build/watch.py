@@ -3,7 +3,9 @@
 import os, json, time, urllib.request, datetime
 T = os.environ.get('GH_TOKEN', '')
 W = [  # repo, workflow 檔名, 產品名, 多久沒成功算異常（小時）
-    ('podcasts', 'build.yml', '英中 Podcast', 30, 'publish'),   # 這個工作每小時收件，沒事做也算成功 → 要看「發布」那一步
+    ('podcasts', 'build.yml', '英中 Podcast', 30, 'publish'),
+    ('semisight', 'pages.yml', 'SemiSight 半導體情報（每日法規／製造重跑）', 30),
+    ('semisight', 'patents.yml', 'SemiSight 專利資料（每週）', 24 * 8),   # 這個工作每小時收件，沒事做也算成功 → 要看「發布」那一步
     ('cases', 'update.yml', '案件追蹤每日更新', 30),
     ('cases', 'curate.yml', '案件追蹤深度整理', 0),
     ('ElaineChi-art.github.io', 'npr.yml', 'NPR 新聞英語', 30),

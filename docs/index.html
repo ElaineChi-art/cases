@@ -26,7 +26,7 @@
 <script src="search.js?v=41"></script>
 <script src="board.js?v=17"></script>
 <script src="geomap.js?v=15"></script>
-<script src="db.js?v=2"></script>
+<script src="db.js?v=3"></script>
 <script>render();
 if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update());let rl=0;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!rl&&!sessionStorage.getItem('swrl')){rl=1;sessionStorage.setItem('swrl',1);location.reload()}})}</script>
 </body>

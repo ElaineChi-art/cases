@@ -4,7 +4,12 @@
 'use strict';
 const DB = (() => {
   let R = null, P = null;
-  const N = s => String(s || '').normalize('NFKC').replace(/臺/g, '台').replace(/\s+/g, '');
+  const N = s => String(s || '').normalize('NFKC').replace(/臺/g, '台').replace(/\s+/g, '').toLowerCase();
+  /* 中文查英文原文用的對照（美國案的起訴書、新聞稿是英文）：只放法律與本案常見詞的標準譯法 */
+  const ZH_EN = { 洗錢: ['money laundering'], 詐欺: ['fraud'], 詐騙: ['fraud', 'scam'], 電信詐欺: ['wire fraud'], 共謀: ['conspiracy'], 起訴書: ['indictment'], 走私: ['smuggl'], 轉運: ['divert', 'transship'],
+    出口管制: ['export control'], 沒收: ['forfeiture'], 比特幣: ['bitcoin'], 加密貨幣: ['cryptocurrency'], 伺服器: ['server'], 晶片: ['chip', 'gpu'], 認罪: ['pleaded guilty', 'plead guilty'], 逮捕: ['arrest'],
+    交保: ['bail', 'bond'], 人口販運: ['trafficking'], 強迫勞動: ['forced labor'], 柬埔寨: ['cambodia'], 中國: ['china', 'prc'], 新加坡: ['singapore'], 馬來西亞: ['malaysia'], 臺灣: ['taiwan'], 台灣: ['taiwan'],
+    輝達: ['nvidia'], 美超微: ['super micro', 'supermicro'], 太子集團: ['prince group', 'prince holding'], 司法部: ['department of justice'], 檢察官: ['prosecutor'] };
   const LAWAB = { 證交法: '證券交易法', 刑訴: '刑事訴訟法', 刑訴法: '刑事訴訟法', 民訴: '民事訴訟法', 民訴法: '民事訴訟法', 營秘法: '營業秘密法', 洗防法: '洗錢防制法', 洗錢法: '洗錢防制法',
     貪污條例: '貪污治罪條例', 貪汙治罪條例: '貪污治罪條例', 國安法: '國家安全法', 都計法: '都市計畫法', 行訴: '行政訴訟法', 行訴法: '行政訴訟法', 行程法: '行政程序法', 投保法: '證券投資人及期貨交易人保護法',
     政治獻金法: '政治獻金法', 公司法: '公司法', 銀行法: '銀行法', 會計師法: '會計師法', 刑法: '刑法', 民法: '民法', 憲法: '憲法' };
@@ -17,7 +22,7 @@ const DB = (() => {
       const by = (L, k) => { const m = new Map(); for (const r of L) { const v = r[k]; m.has(v) ? m.get(v).push(r) : m.set(v, [r]) } return m };
       X.caseById = new Map(X.case.map(c => [c.id, c])); X.docByKey = new Map(X.document.map(d => [d.key, d])); X.docketById = new Map(X.docket.map(d => [d.id, d]));
       X.partyById = new Map(X.party.map(p => [p.id, p])); X.dpByParty = by(X.doc_party, 'party_id'); X.dsByStat = by(X.doc_statute, 'statute_id');
-      X.cdByDocket = by(X.case_docket, 'docket_id'); X.aliasByParty = by(X.party_alias, 'party_id');
+      X.cdByDocket = by(X.case_docket, 'docket_id'); X.aliasByParty = by(X.party_alias, 'party_id'); X.cpByParty = by(X.case_party || [], 'party_id');
       X.laws = [...new Set(X.statute.map(s => s.law))].sort((a, b) => b.length - a.length);
       return X;
     })().catch(e => { P = null; throw e });
@@ -31,9 +36,17 @@ const DB = (() => {
     for (const a of X.party_alias) if (N(a.alias).includes(n)) hit.set(a.party_id, X.partyById.get(a.party_id).name);
     return [...hit.keys()].map(id => {
       const L = X.dpByParty.get(id) || [], cs = new Map();
-      for (const r of L) { const d = X.docByKey.get(r.doc); if (!d) continue; const o = cs.get(d.case_id) || { id: d.case_id, roles: new Set(), n: 0, last: '' }; if (r.role) o.roles.add(r.role); o.n++; if ((d.d8 || '') > o.last) o.last = d.d8 || ''; cs.set(d.case_id, o) }
+      for (const r of L) { const d = X.docByKey.get(r.doc); if (!d) continue; const o = cs.get(d.case_id) || { id: d.case_id, roles: new Set(), n: 0, last: '', story: '' }; if (r.role) o.roles.add(r.role); o.n++; if ((d.d8 || '') > o.last) o.last = d.d8 || ''; cs.set(d.case_id, o) }
+      for (const r of X.cpByParty.get(id) || []) { const o = cs.get(r.case_id) || { id: r.case_id, roles: new Set(), n: 0, last: '', story: '' }; o.story = o.story || `${r.src}：${r.role || '有提到'}`; cs.set(r.case_id, o) }
       return { id, name: X.partyById.get(id).name, alias: (X.aliasByParty.get(id) || []).map(a => a.alias), kind: X.partyById.get(id).kind, cases: [...cs.values()].sort((a, b) => b.last.localeCompare(a.last)) };
-    }).filter(p => p.cases.length).sort((a, b) => b.cases.length - a.cases.length || a.name.length - b.name.length).slice(0, 12);
+    }).filter(p => p.cases.length).sort((a, b) => (N(b.name) === n || b.alias.some(x => N(x) === n)) - (N(a.name) === n || a.alias.some(x => N(x) === n)) || b.cases.length - a.cases.length || a.name.length - b.name.length).slice(0, 12);
+  }
+  /* 案件：案名、整理版標題、別名 */
+  function cases(X, q) {
+    const n = N(q); if (n.length < 2) return [];
+    const ids = new Set(); for (const a of X.case_alias || []) if (N(a.alias).includes(n)) ids.add(a.case_id);
+    for (const c of (typeof CASES !== 'undefined' ? CASES : [])) if (N(c.t).includes(n)) ids.add(c.id);
+    return [...ids];
   }
   /* 法條：「證交法174」「刑法第336條之1」「證券交易法 第 171 條」 */
   function statute(X, q) {
@@ -58,45 +71,65 @@ const DB = (() => {
   function norm(tx) {   // 去掉空白後的字串＋對回原文位置的對照表（每份只算一次）
     let o = NX.get(tx); if (o) return o;
     const ix = new Int32Array(tx.length); let s = '', k = 0;
-    for (let i = 0; i < tx.length; i++) { const c = tx[i]; if (/\s/.test(c)) continue; const n = c.normalize('NFKC'); s += n.length === 1 ? (n === '臺' ? '台' : n) : c; ix[k++] = i }
+    for (let i = 0; i < tx.length; i++) { const c = tx[i]; if (/\s/.test(c)) continue; const n = c.normalize('NFKC').toLowerCase(); s += n.length === 1 ? (n === '臺' ? '台' : n) : c.toLowerCase().length === 1 ? c.toLowerCase() : c; ix[k++] = i }
     NX.set(tx, o = { s, ix }); return o;
+  }
+  function terms(X, q) {   // 查詢字＋英文寫法（同一人的英文名／中英對照詞）
+    const n = N(q), T = [{ k: n, via: '' }]; if (n.length < 2) return T;
+    for (const p of X.party) if (N(p.name) === n || (X.aliasByParty.get(p.id) || []).some(a => N(a.alias) === n)) for (const a of X.aliasByParty.get(p.id) || []) if (!/[一-鿿]/.test(a.alias) && N(a.alias).length >= 4) T.push({ k: N(a.alias), via: a.alias, only: a.case_id });   // 英文名只在這個人自己的案件裡找
+    for (const [zh, en] of Object.entries(ZH_EN)) if (n === N(zh) || (n.length >= 2 && n.includes(N(zh)) && n.length <= zh.length + 1)) for (const e of en) T.push({ k: N(e), via: e });
+    return T.filter((x, i) => T.findIndex(y => y.k === x.k) === i);
+  }
+  function storyStrings(S) { const out = []; (function walk(v, path) { if (typeof v === 'string') { if (v.length >= 4 && !/^(https?:|data\/|img\/)/.test(v)) out.push(v) } else if (Array.isArray(v)) v.forEach(x => walk(x)); else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) if (!/^(photos|src|url|img|q|aka_src)$/.test(k)) walk(x) })(S); return out }
+  async function storyHits(X, q, only) {   // 中文的案情整理（美國案也是中文寫的）
+    const n = N(q); if (n.length < 2) return [];
+    const R = [];
+    for (const c of X.case) { if (only && only !== c.id) continue; let d; try { d = await getCase(c.id) } catch (e) { continue }
+      const hits = []; let cnt = 0;
+      for (const s of new Set(storyStrings(d.story || {}))) { const o = norm(s); let i = o.s.indexOf(n); while (i >= 0) { cnt++; if (hits.length < 3) { const a = o.ix[i], b = o.ix[i + n.length - 1] + 1; hits.push({ pre: s.slice(Math.max(0, a - 30), a), hit: s.slice(a, b), post: s.slice(b, b + 40) }) } i = o.s.indexOf(n, i + n.length) } }
+      if (cnt) R.push({ id: c.id, cnt, hits }) }
+    return R.sort((a, b) => b.cnt - a.cnt);
   }
   async function fulltext(X, q, only) {
     const n = N(q); if (n.length < 2) return { n: 0, L: [] };
-    const out = []; let total = 0;
+    const out = []; let total = 0; const TS = terms(X, q);
     const CS = X.case.filter(c => !only || only === c.id), TX = await Promise.all(CS.map(c => getText(c.id).catch(() => null)));
     for (const [ci, c] of CS.entries()) {
       const T = TX[ci]; if (!T) continue;
       for (const [jid, tx] of Object.entries(T)) {
-        const o = norm(tx); let i = o.s.indexOf(n), cnt = 0; const hits = [];
-        while (i >= 0) { cnt++; if (hits.length < 3) { const a = o.ix[i], b = o.ix[i + n.length - 1] + 1; hits.push({ pos: a, ql: b - a, pre: tx.slice(Math.max(0, a - 40), a).replace(/\s+/g, ' '), hit: tx.slice(a, b), post: tx.slice(b, b + 50).replace(/\s+/g, ' ') }) } i = o.s.indexOf(n, i + n.length) }
+        const o = norm(tx); let cnt = 0, via = ''; const hits = [];
+        for (const tm of TS) { if (tm.only && tm.only !== c.id) continue; const k = tm.k; let i = o.s.indexOf(k), c0 = cnt;
+          while (i >= 0) { cnt++; if (hits.length < 3) { const a = o.ix[i], b = o.ix[i + k.length - 1] + 1; hits.push({ pos: a, ql: b - a, pre: tx.slice(Math.max(0, a - 40), a).replace(/\s+/g, ' '), hit: tx.slice(a, b), post: tx.slice(b, b + 50).replace(/\s+/g, ' ') }) } i = o.s.indexOf(k, i + k.length) }
+          if (cnt > c0 && tm.via && !via) via = tm.via }
         if (!cnt) continue; total += cnt;
         const d = X.docByKey.get(c.sys === 'us' ? c.id + '/' + jid : jid) || {};
-        out.push({ id: c.id, jid, cnt, hits, d8: d.d8 || '', kind: d.kind || '', label: (X.docketById.get(d.docket_id) || {}).label || jid });
+        out.push({ id: c.id, jid, cnt, hits, via, d8: d.d8 || '', kind: d.kind || '', label: (X.docketById.get(d.docket_id) || {}).label || jid });
       }
     }
-    return { n: total, L: out.sort((a, b) => b.cnt - a.cnt || b.d8.localeCompare(a.d8)) };
+    return { n: total, L: out.sort((a, b) => b.cnt - a.cnt || b.d8.localeCompare(a.d8)), terms: TS.filter(x => x.via).map(x => x.via), story: await storyHits(X, q, only) };
   }
   const warm = () => ready().then(X => Promise.all(X.case.map(c => getText(c.id).catch(() => null)))).catch(() => null);   // 打開搜尋頁就先在背景載入全文
-  return { ready, warm, people, statute, docket, fulltext, caseName, N };
+  return { ready, warm, people, cases, statute, docket, fulltext, caseName, N, terms };
 })();
 
 /* ── 畫面：在我的案件裡搜尋 ── */
 const ftHTML = (X, q, only, ft, quiet) => { const sec = (t, n, body) => `<div class="panel"><div class="ph">${t}<span class="r" style="color:var(--ink3);font-weight:600">${n}</span></div>${body}</div>`; let h = '';
-  if (ft.L.length || !quiet) h += sec('全文', ft.n ? `${ft.n} 處、${ft.L.length} 份` : '沒有找到', ft.L.length ? ft.L.slice(0, 30).map(r => `<div class="fft"><div class="ffh"><b>${esc(r.label)} ${esc(r.kind)}</b><small>${esc(d8s(r.d8))}・${esc(DB.caseName(X, r.id))}・${r.cnt} 處</small></div>${r.hits.map(x => `<button class="fhit" data-fread="${esc(r.id)}|${esc(r.jid)}|${x.pos}|${x.ql}">…${esc(x.pre)}<mark>${esc(x.hit)}</mark>${esc(x.post)}…</button>`).join('')}${r.cnt > 3 ? `<button class="lnk fmore" data-fdoc="${esc(r.id)}|${esc(r.jid)}|${esc(q)}">這份還有 ${r.cnt - 3} 處，在原文裡逐一看</button>` : ''}</div>`).join('') + (ft.L.length > 30 ? `<div class="small muted">只列前 30 份，請加更多字縮小範圍。</div>` : '') : `<div class="small muted">${only ? '這件案件' : '追蹤中的裁判全文'}沒有「${esc(q)}」。可以試試較短的詞，或換個說法。</div>`);
+  if (ft.story && ft.story.length) h += sec('案情整理（中文）', `${ft.story.length} 件`, ft.story.map(r => `<div class="fft"><div class="ffh"><b>${esc(DB.caseName(X, r.id))}</b><small>整理版提到 ${r.cnt} 次</small></div>${r.hits.map(x => `<button class="fhit" data-fcase="${esc(r.id)}">…${esc(x.pre)}<mark>${esc(x.hit)}</mark>${esc(x.post)}…</button>`).join('')}</div>`).join(''));
+  if (ft.L.length || (!quiet && !(ft.story && ft.story.length))) h += sec('全文', ft.n ? `${ft.n} 處、${ft.L.length} 份` : '沒有找到', ft.L.length ? (ft.terms && ft.terms.length ? `<div class="small muted" style="margin-bottom:6px">美國案原文是英文，也用「${esc([...new Set(ft.terms)].slice(0, 4).join('」「'))}」找。</div>` : '') + ft.L.slice(0, 30).map(r => `<div class="fft"><div class="ffh"><b>${esc(r.label)} ${esc(r.kind)}</b><small>${esc(d8s(r.d8))}・${esc(DB.caseName(X, r.id))}・${r.cnt} 處${r.via ? `・以英文「${esc(r.via)}」找到` : ''}</small></div>${r.hits.map(x => `<button class="fhit" data-fread="${esc(r.id)}|${esc(r.jid)}|${x.pos}|${x.ql}">…${esc(x.pre)}<mark>${esc(x.hit)}</mark>${esc(x.post)}…</button>`).join('')}${r.cnt > 3 ? `<button class="lnk fmore" data-fdoc="${esc(r.id)}|${esc(r.jid)}|${esc(q)}">這份還有 ${r.cnt - 3} 處，在原文裡逐一看</button>` : ''}</div>`).join('') + (ft.L.length > 30 ? `<div class="small muted">只列前 30 份，請加更多字縮小範圍。</div>` : '') : `<div class="small muted">${only ? '這件案件' : '追蹤中的裁判全文'}沒有「${esc(q)}」。可以試試較短的詞，或換個說法。</div>`);
   return h };
 const d8s = s => s && s.length === 8 ? `${+s.slice(0, 4) - 1911}.${s.slice(4, 6)}.${s.slice(6)}` : '';
 V.find = async ({ q = '', only = '' }) => {
   const X = await DB.ready(); const head = topbar('在我的案件裡搜尋') + `<form class="fbox" id="ff" role="search"><input id="fq" type="search" enterkeyhint="search" value="${esc(q)}" placeholder="人名、法條、案號或任何字詞" autocomplete="off"><button>搜尋</button></form>`;
   if (!q.trim()) return head + `<div class="fhelp"><p>在你追蹤的 ${X.case.length} 件案件、${X.document.length} 份裁判與文件裡找。</p><ul><li><b>人名或公司</b>：列出這個人出現在哪些案件、擔任什麼角色。</li><li><b>法條</b>：例如「證交法174」「刑法第336條」，列出哪些裁判引用、引用幾次。</li><li><b>案號</b>：例如「113金訴51」，字別打錯一個字也找得到。</li><li><b>任何字詞</b>：在所有裁判全文裡找，點結果直接跳到原文那一段。</li></ul></div>`;
-  const ppl = DB.people(X, q), st = DB.statute(X, q), dk = DB.docket(X, q);
+  const ppl = DB.people(X, q), st = DB.statute(X, q), dk = DB.docket(X, q), cs = DB.cases(X, q);
   let h = head;
   if (only) h += `<div class="fonly">只看：${esc(DB.caseName(X, only))}<button data-fonly="">看全部案件</button></div>`;
   const sec = (t, n, body) => `<div class="panel"><div class="ph">${t}<span class="r" style="color:var(--ink3);font-weight:600">${n}</span></div>${body}</div>`;
+  if (cs.length) h += sec('案件', `${cs.length} 件`, cs.map(id => `<button class="frow" data-fcase="${esc(id)}"><b>${esc(DB.caseName(X, id))}</b></button>`).join(''));
   if (dk.length) h += sec('案號', `${dk.length} 筆`, dk.map(x => `<button class="frow" data-fcase="${esc(x.id)}"><b>${esc(x.label)}</b><small>${esc(DB.caseName(X, x.id))}${x.pub ? '' : '・尚未公開裁判'}${x.exact ? '' : '・字別和你打的差一個字'}</small></button>`).join(''));
   if (st) h += sec(`${esc(st.law)}${st.art ? '第' + esc(st.art) + '條' : ''}`, st.cases.length ? `${st.cases.length} 件案件引用` : '沒有引用', st.cases.length ? st.cases.map(c => `<div class="fst"><button class="frow" data-fcase="${esc(c.id)}"><b>${esc(DB.caseName(X, c.id))}</b><small>${c.docs.length} 份裁判，共引用 ${c.n} 次</small></button>${c.docs.slice(0, 4).map(d => `<button class="fdoc" data-fdoc="${esc(c.id)}|${esc(d.jid)}|${esc(st.law + '第' + (st.art || d.art.split('之')[0]) + '條')}"><span>${esc(d8s(d.d8))}</span>${esc((X.docketById.get(d.docket_id) || {}).label || '')} ${esc(d.kind || '')}${st.art ? '' : `（第${esc(d.art)}條）`}<em>${d.n} 次</em></button>`).join('')}</div>`).join('') : '<div class="small muted">追蹤中的裁判沒有引用這一條。</div>');
-  if (ppl.length) h += sec('當事人', `${ppl.length} 位`, ppl.map(p => `<div class="fp"><div class="fpn"><b>${esc(p.name)}</b>${p.alias.length ? `<small>也寫作 ${esc(p.alias.join('、'))}</small>` : ''}<small>${esc(p.kind)}・出現在 ${p.cases.length} 件案件</small></div>${p.cases.map(c => `<button class="frow" data-fcase="${esc(c.id)}" data-fwho="${esc(p.name)}"><b>${esc(DB.caseName(X, c.id))}</b><small>${esc([...c.roles].join('、') || '角色未載')}・${c.n} 份裁判・最近 ${esc(d8s(c.last))}</small></button>`).join('')}</div>`).join(''));
-  h += `<div id="ftx"${st || dk.length || ppl.length ? ' data-quiet="1"' : ''}><div class="panel"><div class="ph">全文<span class="r" style="color:var(--ink3);font-weight:600">搜尋中…</span></div><div class="small muted">正在所有裁判全文裡找「${esc(q)}」</div></div></div>`;
+  if (ppl.length) h += sec('當事人', `${ppl.length} 位`, ppl.map(p => `<div class="fp"><div class="fpn"><b>${esc(p.name)}</b>${p.alias.length ? `<small>也寫作 ${esc(p.alias.join('、'))}</small>` : ''}<small>${p.cases.some(c => c.n) ? esc(p.kind) + '・' : ''}出現在 ${p.cases.length} 件案件</small></div>${p.cases.map(c => `<button class="frow" data-fcase="${esc(c.id)}" data-fwho="${esc(p.name)}"><b>${esc(DB.caseName(X, c.id))}</b><small>${c.n ? `${esc([...c.roles].join('、') || '角色未載')}・${c.n} 份裁判・最近 ${esc(d8s(c.last))}` : esc(c.story)}</small></button>`).join('')}</div>`).join(''));
+  h += `<div id="ftx"${st || dk.length || ppl.length || cs.length ? ' data-quiet="1"' : ''}><div class="panel"><div class="ph">全文<span class="r" style="color:var(--ink3);font-weight:600">搜尋中…</span></div><div class="small muted">正在所有裁判全文裡找「${esc(q)}」</div></div></div>`;
   return h + `<div class="src">只搜尋你追蹤中的案件。當事人與角色取自裁判抬頭；法條是程式從裁判全文抓出「法律名稱＋第幾條」，包含「同法第幾條」。</div>`;
 };
 A.find = async ({ q, only }) => {

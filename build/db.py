@@ -17,6 +17,8 @@ CREATE TABLE case_docket (case_id TEXT NOT NULL REFERENCES "case"(id), docket_id
 CREATE TABLE document (key TEXT PRIMARY KEY, jid TEXT NOT NULL, case_id TEXT NOT NULL REFERENCES "case"(id), docket_id TEXT NOT NULL REFERENCES docket(id), kind TEXT, d8 TEXT, cause TEXT, url TEXT, len INTEGER);
 CREATE TABLE party   (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, kind TEXT NOT NULL);
 CREATE TABLE party_alias (alias TEXT NOT NULL, party_id INTEGER NOT NULL REFERENCES party(id), case_id TEXT NOT NULL REFERENCES "case"(id), PRIMARY KEY (alias, case_id));
+CREATE TABLE case_party (case_id TEXT NOT NULL REFERENCES "case"(id), party_id INTEGER NOT NULL REFERENCES party(id), role TEXT NOT NULL, src TEXT NOT NULL, PRIMARY KEY (case_id, party_id));
+CREATE TABLE case_alias (case_id TEXT NOT NULL REFERENCES "case"(id), alias TEXT NOT NULL, PRIMARY KEY (case_id, alias));
 CREATE TABLE doc_party (doc TEXT NOT NULL REFERENCES document(key), party_id INTEGER NOT NULL REFERENCES party(id), role TEXT NOT NULL, PRIMARY KEY (doc, party_id, role));
 CREATE TABLE statute (id INTEGER PRIMARY KEY, law TEXT NOT NULL, art TEXT NOT NULL, UNIQUE (law, art));
 CREATE TABLE doc_statute (doc TEXT NOT NULL REFERENCES document(key), statute_id INTEGER NOT NULL REFERENCES statute(id), n INTEGER NOT NULL, PRIMARY KEY (doc, statute_id));
@@ -25,6 +27,7 @@ CREATE TABLE news    (id INTEGER PRIMARY KEY, case_id TEXT NOT NULL REFERENCES "
 CREATE INDEX ix_doc_docket ON document(docket_id); CREATE INDEX ix_dp_party ON doc_party(party_id); CREATE INDEX ix_ds_stat ON doc_statute(statute_id);
 CREATE INDEX ix_docket_no ON docket(year, word, no); CREATE INDEX ix_hear_docket ON hearing(docket_id);
 '''
+CASE_ALIAS = {'c2': ['輝達走私', 'Nvidia smuggling', 'Supermicro', '美超微']}   # 舊版 search.js 寫死的別名，原樣搬過來
 NFKC = lambda s: unicodedata.normalize('NFKC', s or '')
 LAWS = sorted({l.strip() for l in open(os.path.join(ROOT, 'build', 'lawnames.txt')) if l.strip()} | {'刑法', '憲法', '民法'}, key=len, reverse=True)
 ART = re.compile(r'第\s*(\d+)\s*條(?:\s*之\s*(\d+))?')
@@ -136,6 +139,41 @@ def build():
             core = re.sub(r'(公司|股份有限公司)$', '', nm)
             hit = [x for x in names if core and core in x]
             if len(hit) == 1: X('INSERT OR IGNORE INTO party_alias VALUES (?,?,?)', (nm, pid[hit[0]], c['id']))
+        def split_name(s):
+            s = (s or '').strip(); m = re.match(r'^([^（(]+)[（(]([^）)]*)[）)]?', s)
+            if not m: return s, []
+            al = []
+            for a in re.split(r'[，,、；;]', m[2]):
+                a = re.sub(r'^(又名|亦稱|即|英文名|簡稱)', '', a.strip()).replace('“', '').replace('”', '').replace('"', '').strip()
+                if a and not re.search(r'譯|起訴書稱|以下|下稱', a) and len(a) >= 2: al.append(a)
+            return m[1].strip(), al
+        def en_forms(en):   # 'Yih-Shyan “Wally” Liaw' → 全名、暱稱＋姓
+            en = re.sub(r'[（(].*$', '', en).strip(); nick = re.search(r'[“"]([^”"]+)[”"]', en); full = re.sub(r'\s+', ' ', en.replace('“', '').replace('”', '').replace('"', '')).strip()
+            out = [full] if full else []
+            if nick and full.split(): out.append(nick[1] + ' ' + full.split()[-1])
+            if full.split() and len(full.split()[-1]) >= 4: out.append(full.split()[-1])   # 起訴書多半只寫姓（LIAW）；App 只在這個人自己的案件裡用姓去找
+            return out
+        def add_case_party(name, role, src, al=()):
+            name = re.sub(r'^(被告|共犯|原告)', '', name).strip()
+            if len(name) < 2 or re.search(r'未具名|至共犯', name): return
+            core = re.sub(r'(公司|股份有限公司)$', '', name)
+            hit = [x for x in names if x == name] or [x for x in names if core and core in x]
+            pidv = pid[hit[0]] if len(hit) == 1 else party(name)
+            X('INSERT OR IGNORE INTO case_party VALUES (?,?,?,?)', (c['id'], pidv, (role or '')[:60], src))
+            for a in al:
+                if a != X('SELECT name FROM party WHERE id=?', (pidv,)).fetchone()[0]: X('INSERT OR IGNORE INTO party_alias VALUES (?,?,?)', (a, pidv, c['id']))
+        for q in (S.get('quick') or {}).get('people') or []:
+            nm, al = split_name(q.get('name')); add_case_party(nm, re.split(r'[；;]', q.get('role') or '')[0], '案情整理', al)
+        for b in (S.get('chart') or {}).get('boxes') or []:
+            L = b.get('lines') or []
+            if L: nm, al = split_name(L[0]); add_case_party(nm, L[1] if len(L) > 1 else '', '關係圖', al if len(al) == 1 and re.fullmatch(r"[A-Za-z][A-Za-z0-9 .&'-]+", al[0]) else [])   # 關係圖括號多半是說明，只收單一英文名
+        for a in S.get('aka') or []:
+            if isinstance(a, dict) and a.get('zh'):
+                nm, _ = split_name(a['zh']); r = X('SELECT id FROM party WHERE name=?', (nm,)).fetchone()
+                if r:
+                    for e in en_forms(a.get('en') or ''): X('INSERT OR IGNORE INTO party_alias VALUES (?,?,?)', (e, r[0], c['id']))
+        for a in [c.get('t') or '', S.get('title') or ''] + CASE_ALIAS.get(c['id'], []):
+            if a: X('INSERT OR IGNORE INTO case_alias VALUES (?,?)', (c['id'], a))
         for n in d.get('news') or []:
             X('INSERT INTO news (case_id, d8, src, title, url) VALUES (?,?,?,?,?)', (c['id'], re.sub(r'\D', '', n.get('date') or '')[:8], n.get('src') or n.get('source'), n.get('title') or '', n.get('url')))
     hf = os.path.join(D, 'hearings.json')
@@ -161,14 +199,14 @@ def build():
 def export(db):
     """給 App 的格式：每張表一個陣列（欄位順序寫在 cols），App 載入時建 Map 當索引"""
     out = {'v': 1, 'T': {}}
-    for t in ('court', 'matter', 'case', 'docket', 'case_docket', 'document', 'party', 'party_alias', 'doc_party', 'statute', 'doc_statute', 'hearing', 'news'):
+    for t in ('court', 'matter', 'case', 'docket', 'case_docket', 'document', 'party', 'party_alias', 'doc_party', 'case_party', 'case_alias', 'statute', 'doc_statute', 'hearing', 'news'):
         cur = db.execute(f'SELECT * FROM "{t}"'); out['T'][t] = {'cols': [x[0] for x in cur.description], 'rows': cur.fetchall()}
     json.dump(out, open(os.path.join(D, 'db.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
     return out
 
 if __name__ == '__main__':
     db, P, _, N = build()
-    for t in ('case', 'docket', 'document', 'party', 'doc_party', 'statute', 'doc_statute', 'hearing', 'news', 'party_alias'):
+    for t in ('case', 'docket', 'document', 'party', 'doc_party', 'case_party', 'case_alias', 'statute', 'doc_statute', 'hearing', 'news', 'party_alias'):
         print(t, db.execute(f'SELECT COUNT(*) FROM "{t}"').fetchone()[0], end='｜')
     print(); print('\n'.join(P) or '完整性檢查：沒有問題'); print('\n'.join(N))
     if sys.argv[1:] != ['check']: export(db); print('輸出 docs/data/db.json', os.path.getsize(os.path.join(D, 'db.json')) // 1024, 'KB')

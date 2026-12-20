@@ -115,6 +115,7 @@
   async function homeHear() { await hear(); const L = CASES.flatMap(c => slots(c.id).slice(0, 1).map(x => [x, c.t])).sort((a, b) => a[0].d8 + a[0].t > b[0].d8 + b[0].t ? 1 : -1).slice(0, 4); return L.length ? `<div class="sech"><h2>接下來的庭期</h2></div><div class="panel hr">${L.map(([x, t]) => slot(x, t)).join('')}</div>` : '' }
   async function caseHear(id, t) { await hear(); const r = HR[id], L = slots(id), d = C[id]; if (!r || isUS(d)) return '';
     const com = /^IPC.,[^,]*,商/.test(d.main || '');
-    return `<div class="panel hr"><div class="ph">庭期<span class="r mono" style="color:var(--ink3);font-weight:500">${esc(r.at)} 檢查</span></div>${L.map(x => slot(x, t, 1)).join('') || `<div class="small muted">${com ? '司法院公開庭期表目前沒有列出商業訴訟的庭期，所以這裡查不到，不代表沒有開庭。請看開庭通知。' : '公開庭期表目前沒有這件的庭期。'}</div>`}${L.length ? '<div class="credit">來自司法院公開庭期表，時間與法庭以開庭通知為準。</div>' : ''}</div>` }
-  window.LINES = { stages, line, stage, groups, homeCard, bindLines, TYPE, homeHear, caseHear };
+    return `<div class="panel hr"><div class="ph">庭期<span class="r mono" style="color:var(--ink3);font-weight:500">${esc(r.at)} 檢查</span></div>${(L.length > 2 ? L.slice(0, 2).map(x => slot(x, t, 1)).join('') + `<details class="hrm"><summary>還有 ${L.length - 2} 場庭期</summary>${L.slice(2).map(x => slot(x, t, 1)).join('')}</details>` : L.map(x => slot(x, t, 1)).join('')) || `<div class="small muted">${com ? '司法院公開庭期表目前沒有列出商業訴訟的庭期，所以這裡查不到，不代表沒有開庭。請看開庭通知。' : '公開庭期表目前沒有這件的庭期。'}</div>`}${L.length ? '<div class="credit">來自司法院公開庭期表，時間與法庭以開庭通知為準。</div>' : ''}</div>` }
+  async function nextHear() { await hear(); const L = CASES.flatMap(c => slots(c.id)).sort((a, b) => a.d8 + a.t > b.d8 + b.t ? 1 : -1); if (!L.length) return ''; const w = when(L[0]), c = CASES.find(x => x.id === L[0].id); return `：${w.left}（${w.day} ${w.wd}），${c ? c.t : ''}` }
+  window.LINES = { stages, line, stage, groups, homeCard, bindLines, TYPE, homeHear, caseHear, nextHear };
 })();

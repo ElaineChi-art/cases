@@ -142,8 +142,16 @@ V.home = async () => {
       <div class="t">${esc(c.t)}</div><div class="no">${esc(no)}</div>${railHTML(s)}
       ${L ? `<div class="last"><b>${esc(L.date)}</b><span>${esc(L.court)} ${esc(L.kind)}${L.cause ? '・' + esc(short(L.cause, 16)) : ''}</span></div>` : ''}</button>`; i++;
   }
-  return `<div class="hero"><div><div class="eyebrow">Case Intelligence Board</div><h1>案件追蹤</h1><div class="sub">雲端每天到司法院裁判書系統、美國法院與官方新聞稿抓新進展，整理成關係板、地圖與時間軸。每一句都連回原文。</div></div><button class="ico" id="thm" aria-label="切換主題">${IC.theme}</button></div>
-    ${await LINES.homeHear()}
+  const NW = [];   // 自上次打開以來的新裁判／新聞稿（每案依自己的「已看過」清單）
+  for (const c of CASES) { const d = C[c.id]; if (!d) continue; const seen = LS.get('seen_' + c.id, null), sn = LS.get('seenN_' + c.id, null);
+    if (seen) for (const x of d.docs) if (!seen.includes(x.jid)) NW.push({ id: c.id, t: c.t, d8: x.d8 || '', date: x.date, what: `${x.court} ${x.kind}`, sub: x.cause || '', jid: x.jid });
+    if (sn) for (const x of d.news || []) if (!sn.includes(x.url)) NW.push({ id: c.id, t: c.t, d8: (x.date || '').replace(/\D/g, ''), date: x.date, what: x.src || '新聞稿', sub: x.title || '', news: 1 }) }
+  NW.sort((a, b) => b.d8.localeCompare(a.d8));
+  const nCase = new Set(NW.map(x => x.id)).size, nh = await LINES.nextHear();
+  const brief = (NW.length ? `自上次打開以來，${nCase} 件案件有 ${NW.length} 則新進展。` : '自上次打開以來沒有新裁判或新聞稿。') + (nh ? `下一場庭期${nh}。` : '');
+  const newPanel = NW.length ? `<div class="sech"><h2>新進展</h2><small>${NW.length} 則</small></div><div class="panel nwp">${NW.slice(0, 5).map(x => `<button class="nwi" data-nw="${esc(x.id)}"><span class="mono">${esc(x.date || '')}</span><b>${esc(x.t)}</b><span>${esc(x.what)}${x.sub ? '・' + esc(short(x.sub, 24)) : ''}</span></button>`).join('')}${NW.length > 5 ? `<div class="small muted" style="margin-top:6px">另外 ${NW.length - 5} 則在各案件的「動態」裡，案件卡上有標示。</div>` : ''}</div>` : '';
+  return `<div class="hero"><div><div class="eyebrow">Case Intelligence Board</div><h1>案件追蹤</h1><div class="sub">${esc(brief)}</div></div><button class="ico" id="thm" aria-label="切換主題">${IC.theme}</button></div>
+    ${newPanel}${await LINES.homeHear()}
     <button class="fbar" id="fbar">${IC.search}<span>在我的案件裡搜尋：人名、法條、案號、字詞</span></button>
     <div class="sech"><h2>追蹤中的案件</h2><small>${CASES.length} 件</small></div><div class="cases">${h}</div>
     <div id="usr"></div>
@@ -152,6 +160,7 @@ V.home = async () => {
 };
 A.home = () => {
   $$('[data-case]').forEach(b => b.onclick = () => go('case', { id: b.dataset.case, tab: 'sum' }));
+  $$('[data-nw]').forEach(b => b.onclick = () => go('case', { id: b.dataset.nw, tab: 'news' }));
   LINES.bindLines(''); $('#addc').onclick = () => go('add', {}); $('#fbar').onclick = () => go('find', {}); if (window.CS || typeof CS !== 'undefined') setTimeout(() => CS.index(), 300);
   $('#thm').onclick = () => { const t = document.documentElement.dataset.theme === 'paper' ? 'dark' : 'paper'; LS.set('theme', t); if (t === 'paper') document.documentElement.dataset.theme = 'paper'; else delete document.documentElement.dataset.theme; toast(t === 'paper' ? '紙本白板' : '深色石板') };
   $('#refresh').onclick = async () => { try { const j = await gas('refresh'); toast(/204|recent/.test(j.kick || '') ? '已叫醒雲端，約 2–4 分鐘後重新整理' : '雲端回應：' + (j.kick || '')) } catch (e) { toast(e.message) } };
@@ -224,6 +233,7 @@ A.case = async ({ id, tab }) => {
       try { const j = await gas('ren', { id, name: v }); LS.set('names', j.names || {}); c.t = v; closeSheet(); render(); toast('已改名') } catch (e) { toast(e.message); b.disabled = false; b.textContent = '儲存' } } };
   $$('#tabs button').forEach(b => b.onclick = () => { const st = cur()[1]; cur()[1] = { id, tab: b.dataset.tab }; render() });
   const on = $('#tabs button.on'); if (on) on.scrollIntoView({ inline: 'center', block: 'nearest' });
+  const tb = $('#tabs'); if (tb) { const f = () => tb.classList.toggle('end', tb.scrollLeft + tb.clientWidth >= tb.scrollWidth - 4); f(); tb.onscroll = f }
   const t = $('#tabs button.on') ? $('#tabs button.on').dataset.tab : tab;
   if (TABA[t]) await TABA[t](id);
   const d = C[id]; if (t === 'news' || t === 'docs') { LS.set('seen_' + id, d.docs.map(x => x.jid)); LS.set('seenN_' + id, (d.news || []).map(x => x.url)) }

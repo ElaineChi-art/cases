@@ -7,6 +7,7 @@
   const css = `
   .gm{position:relative;height:min(62svh,560px);background:var(--bg2);border-top:1px solid var(--line);border-bottom:1px solid var(--line);overflow:hidden}
   .gm .ml{position:absolute;inset:0}
+  .gm .gml{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--ink2);font-size:14px;z-index:1}
   .gm .hud{position:absolute;left:10px;top:10px;right:10px;display:flex;gap:8px;align-items:flex-start;pointer-events:none;z-index:3}
   .gm .hud .pill{pointer-events:auto;font:700 11.5px var(--mono);padding:5px 10px;border-radius:999px;background:color-mix(in srgb,var(--panel) 90%,transparent);border:1px solid var(--line2);color:var(--ink);backdrop-filter:blur(8px)}
   .gm .hud .all{margin-left:auto}
@@ -48,7 +49,7 @@
   TAB.map = async (d) => {
     const G = geoModel(d);
     return `<div class="bd-key" style="padding-top:12px">${Object.entries(SL).map(([k, v]) => `<span><s style="border-color:var(${v.v})"></s>${v.t}</span>`).join('')}<span><s class="d"></s>未經認定／另有說明</span></div>
-      <div class="gm" id="gm"><div class="hud"><span class="pill" id="gmn"></span><button class="pill all" id="gma">全案網絡</button></div><div class="hint" id="gmh">按「下一步」看下一個事件；拖曳旋轉，兩指縮放</div></div>
+      <div class="gm" id="gm"><div class="gml" id="gml">地圖載入中…</div><div class="hud"><span class="pill" id="gmn"></span><button class="pill all" id="gma">全案網絡</button></div><div class="hint" id="gmh">按「下一步」看下一個事件；拖曳旋轉，兩指縮放</div></div>
       <div class="stepbar" id="gsb"><button class="nv" data-g="-1" >上一步</button><button class="cap" id="gsc"></button><button class="nv pri" data-g="1" >下一步</button></div>
       <div class="panel gml"><div class="ph">各國／地區在本案的角色</div><div id="gml"></div></div>
       <div class="src">${isUS(d) ? '全部內容為起訴書指控，被告在經證明有罪前推定無罪。' : '依判決認定事實繪製。'}國家依本案文件所載；圖磚 © OpenFreeMap、OpenStreetMap 貢獻者。</div>`;
@@ -108,7 +109,7 @@
     const opts = { container: box, style: `https://tiles.openfreemap.org/styles/${paper ? 'positron' : 'dark'}`, attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false, touchPitch: false, fadeDuration: 0 };
     Object.assign(opts, { center: GEO[fc[0]], zoom: 1.6 });
     const map = new maplibregl.Map(opts); map.touchZoomRotate.disableRotation();
-    await new Promise((ok, no) => { const t = setTimeout(() => no(new Error('timeout')), 15000); map.once('load', () => { clearTimeout(t); ok() }); map.once('error', e => { if (!map.loaded()) { clearTimeout(t); no(e.error || e) } }) });
+    await new Promise((ok, no) => { const t = setTimeout(() => no(new Error('timeout')), 15000); map.once('load', () => { clearTimeout(t); const l = document.getElementById('gml'); if (l) l.remove(); ok() }); map.once('error', e => { if (!map.loaded()) { clearTimeout(t); no(e.error || e) } }) });
     let FLAT = false, CX = 0;
     const proj = cs => { const f = spread(cs) > 1.05; if (f !== FLAT || firstProj) { try { map.setProjection({ type: f ? 'mercator' : 'globe' }) } catch (e) { } } FLAT = f; firstProj = false };
     let firstProj = true;

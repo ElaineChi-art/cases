@@ -93,7 +93,7 @@ def build():
         elif pub and not r[0]: X('UPDATE docket SET public=1 WHERE id=?', (did,))
     pid = {}
     def party(name):
-        name = re.sub(r'^[\ue000-\uf8ff\s⒈-⒛]+|[\ue000-\uf8ff\s]+$', '', name)   # 裁判書排版用的造字項目符號（如 ⒈）黏在名字前面，會讓同一人變兩個
+        name = re.sub(r'^[\ue000-\uf8ff\s⒈-⒛）)、，,]+|[\ue000-\uf8ff\s（(、，,]+$', '', name)   # 裁判書排版用的造字項目符號（如 ⒈）黏在名字前面，會讓同一人變兩個
         if name not in pid:
             X('INSERT INTO party (name, kind) VALUES (?,?)', (name, kind_of(name))); pid[name] = X('SELECT last_insert_rowid()').fetchone()[0]
         return pid[name]

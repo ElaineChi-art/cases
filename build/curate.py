@@ -55,12 +55,12 @@ def load_docs(case):
         for stop in ('提供自107年6月15日起之檢方書類', '非本院主管法規請至'):
             k = t.find(stop)
             if k > 0: t = t[:k]
-        jid = x['jid']; p = jid.split(',')
+        jid = x.get('jid') or os.path.basename(f)[:-5]; p = jid.split(',')   # 手動放入的美國文件（起訴書等）沒有 jid 欄，用檔名
         if len(p) >= 5 and p[4].isdigit():
             t80 = re.sub(r'\s+', '', t[:120]); kind = '判決' if '判決' in t80 else '裁定' if '裁定' in t80 else ''
             docs.append({'jid': jid, 'court': parse.COURT.get(p[0][:3]) or parse.court_of(t, p[0]), 'no': f'{p[1]}年度{p[2]}字第{p[3]}號', 'date': parse.roc(p[4]), 'd8': p[4], 'kind': kind, 'lv': parse.LEVEL(p[0]), 'text': t})
         else:   # 美國：CourtListener／起訴書等
-            docs.append({'jid': jid, 'court': x.get('court', ''), 'no': x.get('doc', ''), 'date': x.get('date', ''), 'd8': (x.get('date') or '').replace('-', ''), 'kind': '', 'lv': 1, 'text': t})
+            docs.append({'jid': jid, 'court': x.get('court', ''), 'no': x.get('doc', ''), 'date': str(x.get('date') or ''), 'd8': str(x.get('date') or '').replace('-', ''), 'kind': '', 'lv': 1, 'text': t})
     docs.sort(key=lambda z: (z['d8'], z['lv']))
     return docs
 

@@ -25,7 +25,7 @@ for c in cfg:
             try: ps = json.loads(ps)
             except Exception: ps = []
         for p in ps:
-            if isinstance(p, dict) and p.get('name'): want.append((key(x['jid']), re.sub(r'^[\ue000-\uf8ff\s⒈-⒛]+|[\ue000-\uf8ff\s]+$', '', p['name'])))
+            if isinstance(p, dict) and p.get('name'): want.append((key(x['jid']), re.sub(r'^[\ue000-\uf8ff\s⒈-⒛）)、，,]+|[\ue000-\uf8ff\s（(、，,]+$', '', p['name'])))
     got = [(r['doc'], party[r['party_id']]) for r in dp]
     chk(f'{cid} 裁判上的當事人', want, got)
     # 整理版人物（App 總覽「當事人與各審結果」列的人）

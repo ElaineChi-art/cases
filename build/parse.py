@@ -39,7 +39,8 @@ def parties(head):
             else: toks2.append(x)
         for x in toks2:
             if x == '律師' and names: names[-1] += '律師'; continue
-            if len(x) < 2: continue
+            x = re.sub(r'^[\ue000-\uf8ff⒈-⒛）)、，,。：:]+|[\ue000-\uf8ff（(、，,。：:]+$', '', x)   # 排版符號、編號、括號黏在名字前後（「）吳光訓」「⒉吳光訓」）
+            if len(x) < 2 or re.fullmatch(r'上[一二三四五六七八九十\d]+|義務', x): continue
             x = re.split(r'[0０]{4,}|(?:男|女)?(?:民國|住|設|身分證)', x)[0] if not re.match(r'^(民國|住|設|身分證)', x) else ''
             if x and not NOT_NAME.search(x) and len(x) <= 40: names.append(x)
         if role in AUX_ROLES:

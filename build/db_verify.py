@@ -36,7 +36,8 @@ for c in cfg:
     linked |= {a['alias'] for a in al if a['case_id'] == cid}
     chk(f'{cid} 整理版人物', names, [n for n in names if n in linked or any(n in x for x in linked)])
     chk(f'{cid} 官方新聞稿', [n.get('url') for n in d.get('news') or []], [n['url'] for n in rows('news') if n['case_id'] == cid])
-H = json.load(open(os.path.join(D, 'hearings.json'))).get('L') or {}
+import sys; sys.path.insert(0, os.path.join(ROOT, 'build')); from db import load_hearings
+H = load_hearings(D).get('L') or {}
 act = {c['id'] for c in cfg}
 chk('庭期（追蹤中的案件）', [(h['d8'], h.get('t'), h.get('room')) for cid, r in H.items() if cid in act for h in r.get('h') or []], [(h['d8'], h['t'], h['room']) for h in rows('hearing')])
 w = max(len(r[0]) for r in R)

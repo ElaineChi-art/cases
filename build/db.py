@@ -176,9 +176,9 @@ def build():
             if a: X('INSERT OR IGNORE INTO case_alias VALUES (?,?)', (c['id'], a))
         for n in d.get('news') or []:
             X('INSERT INTO news (case_id, d8, src, title, url) VALUES (?,?,?,?,?)', (c['id'], re.sub(r'\D', '', n.get('date') or '')[:8], n.get('src') or n.get('source'), n.get('title') or '', n.get('url')))
-    hf = os.path.join(D, 'hearings.json')
-    if os.path.exists(hf):
-        for cid, r in (json.load(open(hf)).get('L') or {}).items():
+    HJ = load_hearings(D)
+    if HJ:
+        for cid, r in (HJ.get('L') or {}).items():
             if cid not in ids: P.append(f'庭期：{cid} 已不在追蹤清單，庭期資料是孤兒'); continue
             for h in r.get('h') or []:
                 m = re.match(r'(\d+)年度(.+?)字第(\d+)號', h.get('no') or ''); code = crt_of(h.get('court') or '')
@@ -195,6 +195,17 @@ def build():
         for b in nm[i + 1:]:
             if len(a) == len(b) == 3 and sum(x != y for x, y in zip(a, b)) == 1 and a[0] == b[0]: N.append(f'當事人姓名只差一字（多半是不同的人，僅供確認）：{a}／{b}')
     return db, P, texts, N
+
+def load_hearings(D):
+    """庭期：有這次抓的 hearings.json 就用；雲端連不上庭期表時沒有明文檔，改讀上次加密存好的 hearings.enc"""
+    f = os.path.join(D, 'hearings.json')
+    if os.path.exists(f): return json.load(open(f))
+    e = os.path.join(D, 'hearings.enc')
+    if not os.path.exists(e): return {}
+    import gzip, base64
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    k = os.environ.get('MM_KEY') or open(os.path.expanduser('~/Library/Kaoshi/cases-key.txt')).read().strip(); b = open(e, 'rb').read()
+    return json.loads(gzip.decompress(AESGCM(base64.urlsafe_b64decode(k + '=' * (-len(k) % 4))).decrypt(b[:12], b[12:], b'cases')))
 
 def export(db):
     """給 App 的格式：每張表一個陣列（欄位順序寫在 cols），App 載入時建 Map 當索引"""

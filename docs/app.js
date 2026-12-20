@@ -36,6 +36,12 @@ async function gasTok() { const k = LS.get('k', null); if (!k) throw new Error('
 async function gas(a, q = {}) { const body = JSON.stringify(Object.assign({ a, t: await gasTok() }, q)); let r;
   try { r = await fetch(GAS, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body, cache: 'no-store' }) } catch (e) { throw new Error('連不上雲端，請確認網路後再試') }
   if (!r.ok) throw new Error('雲端回應 ' + r.status); const j = await r.json(); if (!j.ok) throw new Error(j.err || '雲端錯誤'); return j }
+/* 錯誤回報：App 出錯時記到她自己的雲端（同一次開啟最多 5 則、同一訊息只報一次），每週信件會列出 */
+const APPV = '45', ERRS = new Set();
+function report(m, w) { try { m = String(m || '').slice(0, 400); if (!m || m === 'LOCK' || /^連不上雲端/.test(m) || ERRS.has(m) || ERRS.size >= 5 || !LS.get('k', null)) return; ERRS.add(m);
+  gas('err', { m, w: w || (cur() || [''])[0], v: APPV, ua: navigator.userAgent }).catch(() => { }) } catch (e) { } }
+window.addEventListener('error', e => report(`${e.message || ''} @${String(e.filename || '').split('/').pop()}:${e.lineno || ''}`));
+window.addEventListener('unhandledrejection', e => report('Promise：' + ((e.reason && e.reason.message) || e.reason)));
 document.addEventListener('click', async e => { const b = e.target.closest('[data-unlock]'); if (!b || !window.KeyUnlock) return; e.preventDefault(); const k = await KeyUnlock.ask('案件追蹤'); if (k) { LS.set('k', k); location.reload() } });
 const C = {}, T = {}; let CASES = [];
 const getCase = async n => C[n] || (C[n] = await load(n));
@@ -52,9 +58,9 @@ function topbar(title, extra = '') { return `<div class="top"><div class="bar">$
 async function render() {
   const [v, a] = cur(); closeSheet();
   try { $('#app').innerHTML = await V[v](a) }
-  catch (e) { console.warn(e); $('#app').innerHTML = e.message === 'LOCK' ? `<div class="hero"><div><div class="eyebrow">Case Intelligence</div><h1>案件追蹤</h1></div></div><div class="empty" style="padding-top:50px">資料有加密。第一次使用請輸入解鎖碼。<br><button class="btn pri" data-unlock style="margin-top:16px">輸入解鎖碼</button></div>` : topbar('案件追蹤') + `<div class="empty">載入失敗：${esc(e.message)}</div>` }
+  catch (e) { console.warn(e); report(e.message, v); $('#app').innerHTML = e.message === 'LOCK' ? `<div class="hero"><div><div class="eyebrow">Case Intelligence</div><h1>案件追蹤</h1></div></div><div class="empty" style="padding-top:50px">資料有加密。第一次使用請輸入解鎖碼。<br><button class="btn pri" data-unlock style="margin-top:16px">輸入解鎖碼</button></div>` : topbar('案件追蹤') + `<div class="empty">載入失敗：${esc(e.message)}</div>` }
   const b = $('#bk'); if (b) b.onclick = back; window.scrollTo(0, 0);
-  if (A[v] && !$('#app [data-unlock]')) try { await A[v](a) } catch (e) { console.warn(e); toast(e.message) }
+  if (A[v] && !$('#app [data-unlock]')) try { await A[v](a) } catch (e) { console.warn(e); report(e.message, v); toast(e.message) }
 }
 function sheet(h) { const s = $('#sheet'); s.innerHTML = `<div class="grab"></div><button class="x" id="shx" aria-label="關閉">×</button>` + h; s.scrollTop = 0; s.classList.add('on'); $('#scrim').classList.add('on'); $('#shx').onclick = closeSheet }
 function closeSheet() { const s = $('#sheet'); if (s) s.classList.remove('on'); const m = $('#scrim'); if (m) m.classList.remove('on') }

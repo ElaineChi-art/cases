@@ -1,0 +1,41 @@
+name: digest
+concurrency: {group: update, cancel-in-progress: false}
+on:
+  schedule:
+    - cron: '0 23 * * 0'   # 台灣時間每週一 07:00
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install cryptography
+      - name: 解密
+        env:
+          MM_KEY: ${{ secrets.MM_KEY }}
+        run: python3 build/enc.py --dec >/dev/null
+      - name: 有事才寄週報給自己
+        env:
+          ALARM_URL: ${{ secrets.ALARM_URL }}
+          ALARM_KEY: ${{ secrets.ALARM_KEY }}
+          GAS_URL: ${{ secrets.GAS_URL }}
+          GAS_TOKEN: ${{ secrets.GAS_TOKEN }}
+        run: python3 build/digest.py
+      - name: 記下已寄過的
+        env:
+          MM_KEY: ${{ secrets.MM_KEY }}
+        run: |
+          [ -f data_src/digest_sent.json ] || exit 0
+          python3 build/enc.py >/dev/null
+          git config user.name "cases-bot"
+          git config user.email "cases-bot@users.noreply.github.com"
+          git add data_src/digest_sent.json.enc data_src/digest_sent.json.enc.sha
+          git diff --cached --quiet && exit 0
+          git commit -qm "週報：記下已寄過的項目"
+          for i in 1 2 3 4; do git pull -q --rebase -X theirs && git push -q && exit 0; sleep $((i*5)); done; exit 1

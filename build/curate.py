@@ -256,7 +256,7 @@ def find_claude():
     for p in c:
         if p and os.access(p, os.X_OK): return p
 
-def eta_min(docs): return max(4, min(20, 3 + sum(len(z['text']) for z in docs) // 60000))   # 實測：小案 3–5 分鐘，32 份裁判的刑事案 13 分鐘
+def eta_min(docs): return (max(2, min(8, 2 + sum(len(z['text']) for z in docs) // 150000)) if os.environ.get('GEMINI_API_KEY') else max(4, min(20, 3 + sum(len(z['text']) for z in docs) // 60000)))   # 實測：小案 3–5 分鐘，32 份裁判的刑事案 13 分鐘
 
 def prompt(case, meta, docs, old, problems):
     lst = '\n'.join(f"- {z['jid']}｜{z['court']} {z['no']} {z['kind']}｜{z['date']}｜{len(z['text'])} 字｜raw/{case}/{z['jid'].replace(',', '_')}.json" for z in docs)
@@ -393,7 +393,7 @@ def git_sync():
 
 def publish(case, st):
     sh(['python3', 'build/parse.py', case])
-    sh(['python3', 'build/hearing.py', 'run'], check=False, timeout=240)
+    if not os.environ.get('CURATE_CLOUD'): sh(['python3', 'build/hearing.py', 'run'], check=False, timeout=240)   # 雲端連不到庭期表（擋國外），不空等
     sh(['python3', 'build/db.py'], check=False, timeout=120)
     sh(['python3', 'build/enc.py'])
     files = ['docs/data/hearings.enc', 'docs/data/hearings.enc.sha', 'docs/data/db.enc', 'docs/data/db.enc.sha', f'data_src/{case}_story.json.enc', f'data_src/{case}_story.json.enc.sha', f'docs/data/{case}.enc', f'docs/data/{case}.enc.sha', f'docs/data/{case}_text.enc', f'docs/data/{case}_text.enc.sha']
@@ -462,12 +462,17 @@ def run():
     for _ in range(6):      # 整理期間又加了新案件：做完馬上接著做，不等下一個 10 分鐘
         if not batch(): break
 
-def batch():
-    git_sync()
-    sh(['python3', 'build/gas_merge.py'])
-    S = sstate(); P = gas({'a': 'list'}).get('prog') or {}
-    me = 'cloud' if os.environ.get('CURATE_CLOUD') else 'mac'      # 雲端和本機不重複做同一件：對方一小時內正在做就讓開
-    todo = [x for x in plan(S) if not (P.get(x[0]['id'], {}).get('st') == 'cur' and time.time() * 1000 - P[x[0]['id']].get('at', 0) < 3600e3 and S.get(x[0]['id'], {}).get('mine') != me)]; save_state(S)
+def batch(only=None):
+    S = sstate(); me = 'cloud' if os.environ.get('CURATE_CLOUD') else 'mac'
+    if only:   # first.yml 剛抓好原文、做好快速版：同一台雲端主機直接接著深度整理，不再重抓、不再排隊
+        cs = {c['id']: c for c in json.load(open(os.path.join(ROOT, 'data_src', 'cases.json')))}
+        todo = [(cs[i], load_docs(i), os.path.exists(story_path(i))) for i in only if i in cs]
+        todo = [x for x in todo if x[1]]
+    else:
+        git_sync()
+        sh(['python3', 'build/gas_merge.py'])
+        P = gas({'a': 'list'}).get('prog') or {}      # 雲端和本機不重複做同一件：對方一小時內正在做就讓開
+        todo = [x for x in plan(S) if not (P.get(x[0]['id'], {}).get('st') == 'cur' and time.time() * 1000 - P[x[0]['id']].get('at', 0) < 3600e3 and S.get(x[0]['id'], {}).get('mine') != me)]; save_state(S)
     for x in todo: S.setdefault(x[0]['id'], {})['mine'] = me
     if not todo: log('沒有待深度整理的案件'); return False
     names = {c['id']: c.get('name', '') for c in gas({'a': 'list'}).get('cases', [])}
@@ -488,7 +493,7 @@ def batch():
             for attempt in range(4 if G else 3):
                 if G:
                     import curate_gemini
-                    used = curate_gemini.run(i, meta, docs, old, problems, prompt(i, meta, docs, old, problems))
+                    used = curate_gemini.run(i, meta, docs, old, problems, prompt(i, meta, docs, old, []))
                 else: run_claude(i, meta, docs, old, problems, timeout_s=3600)
                 problems = check(i, quiet=True)
                 log(i, f'第 {attempt + 1} 輪檢查：', '通過' if not problems else f'{len(problems)} 項問題 {problems[:3]}')
@@ -524,4 +529,5 @@ if __name__ == '__main__':
     elif a[0] == 'photo': photo(a[1], a[2])
     elif a[0] == 'ly': ly(' '.join(a[1:]))
     elif a[0] == 'run': run()
+    elif a[0] == 'one': batch(a[1:])
     else: print(__doc__)

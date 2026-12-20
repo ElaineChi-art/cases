@@ -11,7 +11,7 @@ c = cs[case]; docs = curate.load_docs(case)
 meta = {'name': c.get('name', ''), 'main': c.get('main', ''), 'type': c.get('type')}
 t0 = time.time(); problems = []; R = []
 for attempt in range(4):
-    m = curate_gemini.run(case, meta, docs, False, problems, curate.prompt(case, meta, docs, False, problems), sp=sp)
+    m = curate_gemini.run(case, meta, docs, False, problems, curate.prompt(case, meta, docs, False, []), sp=sp)
     problems = curate.check(case, quiet=True)
     R.append((attempt + 1, m, len(problems), round(time.time() - t0)))
     print('第', attempt + 1, '輪', m, '問題', len(problems), problems[:5], f'{time.time() - t0:.0f} 秒', flush=True)

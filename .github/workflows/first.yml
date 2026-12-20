@@ -8,7 +8,7 @@ permissions:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -55,3 +55,15 @@ jobs:
           GAS_URL: ${{ secrets.GAS_URL }}
           GAS_TOKEN: ${{ secrets.GAS_TOKEN }}
         run: python3 build/first.py ${{ job.status == 'success' && 'pushed' || 'fail' }} ${{ steps.f.outputs.ids }}
+      - name: 深度整理（同一台主機直接接著做，Google Gemini 免費額度）
+        if: steps.f.outputs.ids != ''
+        env:
+          MM_KEY: ${{ secrets.MM_KEY }}
+          GAS_URL: ${{ secrets.GAS_URL }}
+          GAS_TOKEN: ${{ secrets.GAS_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          CURATE_CLOUD: '1'
+        run: |
+          [ -n "$GEMINI_API_KEY" ] || exit 0
+          python3 build/curate.py one ${{ steps.f.outputs.ids }} 2>&1 | grep -E '\[gemini\]|檢查|完成|失敗' | cut -c1-300
+

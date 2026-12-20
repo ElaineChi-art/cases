@@ -4,7 +4,7 @@ name: curate
 concurrency: {group: curate, cancel-in-progress: false}
 on:
   workflow_run:
-    workflows: [first, update]
+    workflows: [update]   # 新增案件由 first.yml 同一台主機直接深度整理；這裡只處理每日更新抓到的新裁判
     types: [completed]
   workflow_dispatch:
 permissions:

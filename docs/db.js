@@ -81,25 +81,30 @@ const DB = (() => {
     return T.filter((x, i) => T.findIndex(y => y.k === x.k) === i);
   }
   function storyStrings(S) { const out = []; (function walk(v, path) { if (typeof v === 'string') { if (v.length >= 4 && !/^(https?:|data\/|img\/)/.test(v)) out.push(v) } else if (Array.isArray(v)) v.forEach(x => walk(x)); else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) if (!/^(photos|src|url|img|q|aka_src)$/.test(k)) walk(x) })(S); return out }
-  async function storyHits(X, q, only) {   // 中文的案情整理（美國案也是中文寫的）
-    const n = N(q); if (n.length < 2) return [];
+  const words = q => { const W = String(q || '').normalize('NFKC').split(/[\s,，、；;]+/).filter(w => N(w).length >= 2); return W.length ? W : [String(q || '')] };
+  async function storyHits(X, q, only) {   // 中文的案情整理（美國案也是中文寫的）；多個詞時每個詞都要出現
+    const WS = words(q).map(N); if (WS.join('').length < 2) return [];
     const R = [];
     for (const c of X.case) { if (only && only !== c.id) continue; let d; try { d = await getCase(c.id) } catch (e) { continue }
-      const hits = []; let cnt = 0;
-      for (const s of new Set(storyStrings(d.story || {}))) { const o = norm(s); let i = o.s.indexOf(n); while (i >= 0) { cnt++; if (hits.length < 3) { const a = o.ix[i], b = o.ix[i + n.length - 1] + 1; hits.push({ pre: s.slice(Math.max(0, a - 30), a), hit: s.slice(a, b), post: s.slice(b, b + 40) }) } i = o.s.indexOf(n, i + n.length) } }
+      const hits = []; let cnt = 0; const SS = [...new Set(storyStrings(d.story || {}))];
+      if (WS.length > 1 && !WS.every(w => SS.some(s => norm(s).s.includes(w)))) continue;
+      for (const n of WS) for (const s of SS) { const o = norm(s); let i = o.s.indexOf(n); while (i >= 0) { cnt++; if (hits.length < 3) { const a = o.ix[i], b = o.ix[i + n.length - 1] + 1; hits.push({ pre: s.slice(Math.max(0, a - 30), a), hit: s.slice(a, b), post: s.slice(b, b + 40) }) } i = o.s.indexOf(n, i + n.length) } }
       if (cnt) R.push({ id: c.id, cnt, hits }) }
     return R.sort((a, b) => b.cnt - a.cnt);
   }
   async function fulltext(X, q, only) {
     const n = N(q); if (n.length < 2) return { n: 0, L: [] };
-    const out = []; let total = 0; const TS = terms(X, q);
+    const out = []; let total = 0; const WS = words(q), TW = WS.map(w => terms(X, w)), TS = TW.flat();
     const CS = X.case.filter(c => !only || only === c.id), TX = await Promise.all(CS.map(c => getText(c.id).catch(() => null)));
     for (const [ci, c] of CS.entries()) {
       const T = TX[ci]; if (!T) continue;
       for (const [jid, tx] of Object.entries(T)) {
         const o = norm(tx); let cnt = 0, via = ''; const hits = [];
-        for (const tm of TS) { if (tm.only && tm.only !== c.id) continue; const k = tm.k; let i = o.s.indexOf(k), c0 = cnt;
-          while (i >= 0) { cnt++; if (hits.length < 3) { const a = o.ix[i], b = o.ix[i + k.length - 1] + 1; hits.push({ pos: a, ql: b - a, pre: tx.slice(Math.max(0, a - 40), a).replace(/\s+/g, ' '), hit: tx.slice(a, b), post: tx.slice(b, b + 50).replace(/\s+/g, ' ') }) } i = o.s.indexOf(k, i + k.length) }
+        if (TW.length > 1 && !TW.every(G => G.some(tm => (!tm.only || tm.only === c.id) && o.s.includes(tm.k)))) continue;   // 每個詞都要在這份裁判出現
+        const cap = Math.max(1, Math.floor(3 / TW.length));
+        const TO = TW.length > 1 ? TW.map(G => [G, G.reduce((s, tm) => s + count(o.s, tm.k), 0)]).sort((a, b) => a[1] - b[1]).flatMap(x => x[0]) : TS;   // 罕見的詞先給前後文
+        for (const tm of TO) { if (tm.only && tm.only !== c.id) continue; const k = tm.k; let i = o.s.indexOf(k), c0 = cnt, mine = 0;
+          while (i >= 0) { cnt++; if (hits.length < 3 && (TW.length === 1 || mine++ < cap)) { const a = o.ix[i], b = o.ix[i + k.length - 1] + 1; hits.push({ pos: a, ql: b - a, pre: tx.slice(Math.max(0, a - 40), a).replace(/\s+/g, ' '), hit: tx.slice(a, b), post: tx.slice(b, b + 50).replace(/\s+/g, ' ') }) } i = o.s.indexOf(k, i + k.length) }
           if (cnt > c0 && tm.via && !via) via = tm.via }
         if (!cnt) continue; total += cnt;
         const d = X.docByKey.get(c.sys === 'us' ? c.id + '/' + jid : jid) || {};
@@ -108,8 +113,41 @@ const DB = (() => {
     }
     return { n: total, L: out.sort((a, b) => b.cnt - a.cnt || b.d8.localeCompare(a.d8)), terms: TS.filter(x => x.via).map(x => x.via), story: await storyHits(X, q, only) };
   }
+  /* ── 案件排序（多個詞）──《機器學習聖經》17-3、17-4 的 TF-IDF 檢索；多詞要每個詞都在同一件案件出現；
+     原文沒有逐字出現的詞（換個說法，如「走私到中國」）改用兩字一組比對，至少六成片段出現才算（本文分析） */
+  const CORP = new Map();
+  async function corpus(X, c) {   // 一件案件可搜的所有文字：中文整理、裁判全文、案由與當事人
+    if (CORP.has(c.id)) return CORP.get(c.id);
+    let d = null, T = null; try { d = await getCase(c.id) } catch (e) { } try { T = await getText(c.id) } catch (e) { }
+    const parts = [...storyStrings((d || {}).story || {}), ...((d || {}).docs || []).map(x => `${x.court} ${x.no} ${x.kind} ${x.cause || ''} ${x.main || ''}`), ...Object.values(T || {}), c.title || '', caseName(X, c.id)];
+    const s = parts.map(x => norm(String(x)).s).join('\u0001'); CORP.set(c.id, s); return s;
+  }
+  const count = (s, k) => { if (!k) return 0; let n = 0, i = s.indexOf(k); while (i >= 0 && n < 5000) { n++; i = s.indexOf(k, i + k.length) } return n };
+  const bigr = k => { const a = []; for (let i = 0; i + 2 <= k.length; i++) a.push(k.slice(i, i + 2)); return a };
+  async function rank(X, q) {
+    const WS = String(q || '').normalize('NFKC').split(/[\s,，、；;]+/).filter(w => N(w).length >= 2);
+    if (!WS.length) return [];
+    const CS = X.case, C2 = await Promise.all(CS.map(c => corpus(X, c)));
+    const per = WS.map(w => {   // 每個詞：每件案件的分數（0＝沒找到）
+      const n = N(w), TS = terms(X, w);
+      const structured = new Set([...cases(X, w), ...docket(X, w).map(d => d.id), ...((statute(X, w) || {}).cases || []).map(c => c.id), ...people(X, w).flatMap(p => p.cases.map(c => c.id))]);
+      let tf = CS.map((c, i) => TS.reduce((s, tm) => s + (tm.only && tm.only !== c.id ? 0 : count(C2[i], tm.k)), 0));
+      let fuzzy = false;
+      if (!tf.some(x => x) && !structured.size && /[一-鿿]/.test(n) && n.length >= 4) {   // 換個說法：兩字一組
+        const B = bigr(n); fuzzy = true;
+        tf = CS.map((c, i) => { const hit = B.filter(b => C2[i].includes(b) || (ZH_EN[b] || []).some(e => C2[i].includes(N(e)))).length; return hit / B.length >= 0.6 ? hit : 0 });
+      }
+      const df = CS.filter((c, i) => tf[i] || structured.has(c.id)).length;
+      const idf = Math.log(1 + CS.length / Math.max(1, df));
+      return CS.map((c, i) => { const s = (tf[i] ? 1 + Math.log(tf[i]) : 0) * idf * (fuzzy ? 0.5 : 1) + (structured.has(c.id) ? 3 * idf : 0); return s });
+    });
+    const R = CS.map((c, i) => ({ id: c.id, hit: per.filter(s => s[i] > 0).length, s: per.reduce((a, s) => a + s[i], 0) }));
+    const need = WS.length;
+    const full = R.filter(r => r.hit === need).sort((a, b) => b.s - a.s);
+    return full.map(r => r.id);   // 每個詞都要找到（「蘋果 三星 專利」不能因為「專利」就列出台積電案）
+  }
   const warm = () => ready().then(X => Promise.all(X.case.map(c => getText(c.id).catch(() => null)))).catch(() => null);   // 打開搜尋頁就先在背景載入全文
-  return { ready, warm, people, cases, statute, docket, fulltext, caseName, N, terms };
+  return { ready, warm, people, cases, statute, docket, fulltext, caseName, N, terms, rank };
 })();
 
 /* ── 畫面：在我的案件裡搜尋 ── */
@@ -121,15 +159,16 @@ const d8s = s => s && s.length === 8 ? `${+s.slice(0, 4) - 1911}.${s.slice(4, 6)
 V.find = async ({ q = '', only = '' }) => {
   const X = await DB.ready(); const head = topbar('在我的案件裡搜尋') + `<form class="fbox" id="ff" role="search"><input id="fq" type="search" enterkeyhint="search" value="${esc(q)}" placeholder="人名、法條、案號或任何字詞" autocomplete="off"><button>搜尋</button></form>`;
   if (!q.trim()) return head + `<div class="fhelp"><p>在你追蹤的 ${X.case.length} 件案件、${X.document.length} 份裁判與文件裡找。</p><ul><li><b>人名或公司</b>：列出這個人出現在哪些案件、擔任什麼角色。</li><li><b>法條</b>：例如「證交法174」「刑法第336條」，列出哪些裁判引用、引用幾次。</li><li><b>案號</b>：例如「113金訴51」，字別打錯一個字也找得到。</li><li><b>任何字詞</b>：在所有裁判全文裡找，點結果直接跳到原文那一段。</li></ul></div>`;
-  const ppl = DB.people(X, q), st = DB.statute(X, q), dk = DB.docket(X, q), cs = DB.cases(X, q);
+  const multi = q.trim().split(/[\s,，、；;]+/).filter(w => w.length >= 2).length > 1, ppl = multi ? [] : DB.people(X, q), st = multi ? null : DB.statute(X, q), dk = multi ? [] : DB.docket(X, q), cs = multi ? [] : DB.cases(X, q), rk = multi ? await DB.rank(X, q) : [];
   let h = head;
   if (only) h += `<div class="fonly">只看：${esc(DB.caseName(X, only))}<button data-fonly="">看全部案件</button></div>`;
   const sec = (t, n, body) => `<div class="panel"><div class="ph">${t}<span class="r" style="color:var(--ink3);font-weight:600">${n}</span></div>${body}</div>`;
+  if (multi) h += sec('最相關的案件', rk.length ? `${rk.length} 件` : '沒有', rk.length ? rk.slice(0, 5).map((id, i) => `<button class="frow" data-fcase="${esc(id)}"><b>${i + 1}. ${esc(DB.caseName(X, id))}</b></button>`).join('') + '<div class="small muted" style="margin-top:6px">每個詞都要出現在同一件案件；依罕見程度與出現次數排序。</div>' : `<div class="small muted">沒有一件案件同時有這幾個詞。可以少打一個詞再試。</div>`);
   if (cs.length) h += sec('案件', `${cs.length} 件`, cs.map(id => `<button class="frow" data-fcase="${esc(id)}"><b>${esc(DB.caseName(X, id))}</b></button>`).join(''));
   if (dk.length) h += sec('案號', `${dk.length} 筆`, dk.map(x => `<button class="frow" data-fcase="${esc(x.id)}"><b>${esc(x.label)}</b><small>${esc(DB.caseName(X, x.id))}${x.pub ? '' : '・尚未公開裁判'}${x.exact ? '' : '・字別和你打的差一個字'}</small></button>`).join(''));
   if (st) h += sec(`${esc(st.law)}${st.art ? '第' + esc(st.art) + '條' : ''}`, st.cases.length ? `${st.cases.length} 件案件引用` : '沒有引用', st.cases.length ? st.cases.map(c => `<div class="fst"><button class="frow" data-fcase="${esc(c.id)}"><b>${esc(DB.caseName(X, c.id))}</b><small>${c.docs.length} 份裁判，共引用 ${c.n} 次</small></button>${c.docs.slice(0, 4).map(d => `<button class="fdoc" data-fdoc="${esc(c.id)}|${esc(d.jid)}|${esc(st.law + '第' + (st.art || d.art.split('之')[0]) + '條')}"><span>${esc(d8s(d.d8))}</span>${esc((X.docketById.get(d.docket_id) || {}).label || '')} ${esc(d.kind || '')}${st.art ? '' : `（第${esc(d.art)}條）`}<em>${d.n} 次</em></button>`).join('')}</div>`).join('') : '<div class="small muted">追蹤中的裁判沒有引用這一條。</div>');
   if (ppl.length) h += sec('當事人', `${ppl.length} 位`, ppl.map(p => `<div class="fp"><div class="fpn"><b>${esc(p.name)}</b>${p.alias.length ? `<small>也寫作 ${esc(p.alias.join('、'))}</small>` : ''}<small>${p.cases.some(c => c.n) ? esc(p.kind) + '・' : ''}出現在 ${p.cases.length} 件案件</small></div>${p.cases.map(c => `<button class="frow" data-fcase="${esc(c.id)}" data-fwho="${esc(p.name)}"><b>${esc(DB.caseName(X, c.id))}</b><small>${c.n ? `${esc([...c.roles].join('、') || '角色未載')}・${c.n} 份裁判・最近 ${esc(d8s(c.last))}` : esc(c.story)}</small></button>`).join('')}</div>`).join(''));
-  h += `<div id="ftx"${st || dk.length || ppl.length || cs.length ? ' data-quiet="1"' : ''}><div class="panel"><div class="ph">全文<span class="r" style="color:var(--ink3);font-weight:600">搜尋中…</span></div><div class="small muted">正在所有裁判全文裡找「${esc(q)}」</div></div></div>`;
+  h += `<div id="ftx"${st || dk.length || ppl.length || cs.length || rk.length ? ' data-quiet="1"' : ''}><div class="panel"><div class="ph">全文<span class="r" style="color:var(--ink3);font-weight:600">搜尋中…</span></div><div class="small muted">正在所有裁判全文裡找「${esc(q)}」</div></div></div>`;
   return h + `<div class="src">只搜尋你追蹤中的案件。當事人與角色取自裁判抬頭；法條是程式從裁判全文抓出「法律名稱＋第幾條」，包含「同法第幾條」。</div>`;
 };
 A.find = async ({ q, only }) => {

@@ -18,11 +18,12 @@ for id in $(python3 -c "import json;print(' '.join(c['id'] for c in json.load(op
 done
 # 庭期表也只開放臺灣境內連線：先整理出各案件的歷審案號，再查庭期
 python3 build/parse.py >/dev/null 2>&1; timeout 300 python3 build/hearing.py run
+python3 build/db.py >/dev/null 2>&1
 python3 build/enc.py >/dev/null
 # 只提交新聞稿；cases/index 等設定還原成版本庫裡的（App 新增的案件只存在 GAS）
 git checkout -- data_src/cases.json.enc data_src/cases.json.enc.sha data_src/index.json.enc data_src/index.json.enc.sha 2>/dev/null
 git add data_src/*_news.json.enc data_src/*_news.json.enc.sha 2>/dev/null
-git add docs/data/hearings.enc docs/data/hearings.enc.sha 2>/dev/null
+git add docs/data/hearings.enc docs/data/hearings.enc.sha docs/data/db.enc docs/data/db.enc.sha 2>/dev/null
 git checkout -- docs/data 2>/dev/null
 if git diff --cached --quiet; then echo '新聞稿沒有變化'; exit 0; fi
 git commit -q -m "官方新聞稿（本機抓取）$(date +%F)" && for i in 1 2 3; do git pull -q --rebase --autostash -X theirs && git push -q && break; sleep $((i*10)); done

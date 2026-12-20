@@ -48,6 +48,7 @@ jobs:
         run: |
           python3 build/parse.py
           timeout 90 python3 build/hearing.py run || echo 庭期這次沒有更新
+          python3 build/db.py || echo 案件資料庫這次沒有重建
           python3 build/enc.py
       - name: 有變動才提交
         run: |

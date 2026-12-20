@@ -37,6 +37,7 @@ jobs:
         run: |
           python3 build/parse.py ${{ steps.f.outputs.ids }}
           timeout 90 python3 build/hearing.py run || echo 庭期這次沒有更新
+          python3 build/db.py || echo 案件資料庫這次沒有重建
           python3 build/enc.py
       - name: 存回網站
         if: steps.f.outputs.ids != ''

@@ -1,0 +1,105 @@
+/* 在我追蹤的案件裡搜尋。資料來自 build/db.py 正規化後的資料表（db.enc）：
+   載入時把常用欄位建成查表（當事人、法條、案號），查詢不必逐筆掃描；裁判全文另外按需載入後逐字比對。
+   一個輸入框可以打：人名、法條（證交法174、刑法第336條）、案號（112商訴19）、任何字詞。 */
+'use strict';
+const DB = (() => {
+  let R = null, P = null;
+  const N = s => String(s || '').normalize('NFKC').replace(/臺/g, '台').replace(/\s+/g, '');
+  const LAWAB = { 證交法: '證券交易法', 刑訴: '刑事訴訟法', 刑訴法: '刑事訴訟法', 民訴: '民事訴訟法', 民訴法: '民事訴訟法', 營秘法: '營業秘密法', 洗防法: '洗錢防制法', 洗錢法: '洗錢防制法',
+    貪污條例: '貪污治罪條例', 貪汙治罪條例: '貪污治罪條例', 國安法: '國家安全法', 都計法: '都市計畫法', 行訴: '行政訴訟法', 行訴法: '行政訴訟法', 行程法: '行政程序法', 投保法: '證券投資人及期貨交易人保護法',
+    政治獻金法: '政治獻金法', 公司法: '公司法', 銀行法: '銀行法', 會計師法: '會計師法', 刑法: '刑法', 民法: '民法', 憲法: '憲法' };
+  const tab = t => R.T[t].rows.map(r => Object.fromEntries(R.T[t].cols.map((c, i) => [c, r[i]])));
+  async function ready() {
+    if (P) return P;
+    return P = (async () => {
+      R = await load('db');
+      const X = {}; for (const t in R.T) X[t] = tab(t);
+      const by = (L, k) => { const m = new Map(); for (const r of L) { const v = r[k]; m.has(v) ? m.get(v).push(r) : m.set(v, [r]) } return m };
+      X.caseById = new Map(X.case.map(c => [c.id, c])); X.docByKey = new Map(X.document.map(d => [d.key, d])); X.docketById = new Map(X.docket.map(d => [d.id, d]));
+      X.partyById = new Map(X.party.map(p => [p.id, p])); X.dpByParty = by(X.doc_party, 'party_id'); X.dsByStat = by(X.doc_statute, 'statute_id');
+      X.cdByDocket = by(X.case_docket, 'docket_id'); X.aliasByParty = by(X.party_alias, 'party_id');
+      X.laws = [...new Set(X.statute.map(s => s.law))].sort((a, b) => b.length - a.length);
+      return X;
+    })().catch(e => { P = null; throw e });
+  }
+  const caseName = (X, id) => { const c = (typeof CASES !== 'undefined' && CASES.find(x => x.id === id)) || X.caseById.get(id); return c ? (c.t || c.title) : id };
+  /* 當事人：名字或簡稱包含查詢字（兩字以上），依涉及案件數排序 */
+  function people(X, q) {
+    const n = N(q); if (n.length < 2) return [];
+    const hit = new Map();
+    for (const p of X.party) if (N(p.name).includes(n)) hit.set(p.id, p.name);
+    for (const a of X.party_alias) if (N(a.alias).includes(n)) hit.set(a.party_id, X.partyById.get(a.party_id).name);
+    return [...hit.keys()].map(id => {
+      const L = X.dpByParty.get(id) || [], cs = new Map();
+      for (const r of L) { const d = X.docByKey.get(r.doc); if (!d) continue; const o = cs.get(d.case_id) || { id: d.case_id, roles: new Set(), n: 0, last: '' }; if (r.role) o.roles.add(r.role); o.n++; if ((d.d8 || '') > o.last) o.last = d.d8 || ''; cs.set(d.case_id, o) }
+      return { id, name: X.partyById.get(id).name, alias: (X.aliasByParty.get(id) || []).map(a => a.alias), kind: X.partyById.get(id).kind, cases: [...cs.values()].sort((a, b) => b.last.localeCompare(a.last)) };
+    }).filter(p => p.cases.length).sort((a, b) => b.cases.length - a.cases.length || a.name.length - b.name.length).slice(0, 12);
+  }
+  /* 法條：「證交法174」「刑法第336條之1」「證券交易法 第 171 條」 */
+  function statute(X, q) {
+    const t = N(q).replace(/第/g, '').replace(/條$/, ''); let law = null, rest = '';
+    for (const k of Object.keys(LAWAB).sort((a, b) => b.length - a.length)) if (t.startsWith(k)) { law = LAWAB[k]; rest = t.slice(k.length); break }
+    if (!law) for (const l of X.laws) if (t.startsWith(N(l))) { law = l; rest = t.slice(N(l).length); break }
+    if (!law) return null;
+    const m = rest.match(/^(\d+)(?:條)?(?:之(\d+))?/); const art = m ? m[1] + (m[2] ? '之' + m[2] : '') : '';
+    const S = X.statute.filter(s => s.law === law && (!art || s.art === art || (!m[2] && s.art.startsWith(m[1] + '之'))));
+    const out = new Map();
+    for (const s of S) for (const r of X.dsByStat.get(s.id) || []) { const d = X.docByKey.get(r.doc); if (!d) continue; const o = out.get(d.case_id) || { id: d.case_id, n: 0, docs: [] }; o.n += r.n; o.docs.push({ ...d, n: r.n, art: s.art }); out.set(d.case_id, o) }
+    return { law, art, cases: [...out.values()].sort((a, b) => b.n - a.n).map(o => ({ ...o, docs: o.docs.sort((a, b) => b.n - a.n) })) };
+  }
+  /* 案號：年度＋號數相同，字別相同或差一字 */
+  function docket(X, q) {
+    const m = N(q).match(/(\d{2,3})年?度?([一-鿿()（）]{1,10}?)字?第?(\d{1,6})號?/); if (!m) return [];
+    return X.docket.filter(d => d.year === m[1] && String(+d.no) === String(+m[3]) && (d.word === m[2] || (d.word.length === m[2].length && [...d.word].filter((c, i) => c !== m[2][i]).length <= 1)))
+      .flatMap(d => (X.cdByDocket.get(d.id) || []).map(cd => ({ id: cd.case_id, label: d.label, pub: d.public, exact: d.word === m[2] })));
+  }
+  /* 全文：所有追蹤案件的裁判全文（去空白、全半形統一後比對），每份最多 3 段前後文 */
+  const NX = new Map();
+  function norm(tx) {   // 去掉空白後的字串＋對回原文位置的對照表（每份只算一次）
+    let o = NX.get(tx); if (o) return o;
+    const ix = new Int32Array(tx.length); let s = '', k = 0;
+    for (let i = 0; i < tx.length; i++) { const c = tx[i]; if (/\s/.test(c)) continue; const n = c.normalize('NFKC'); s += n.length === 1 ? (n === '臺' ? '台' : n) : c; ix[k++] = i }
+    NX.set(tx, o = { s, ix }); return o;
+  }
+  async function fulltext(X, q, only) {
+    const n = N(q); if (n.length < 2) return { n: 0, L: [] };
+    const out = []; let total = 0;
+    for (const c of X.case) {
+      if (only && only !== c.id) continue;
+      let T; try { T = await getText(c.id) } catch (e) { continue }
+      for (const [jid, tx] of Object.entries(T)) {
+        const o = norm(tx); let i = o.s.indexOf(n), cnt = 0; const hits = [];
+        while (i >= 0) { cnt++; if (hits.length < 3) { const a = o.ix[i], b = o.ix[i + n.length - 1] + 1; hits.push({ pos: a, ql: b - a, pre: tx.slice(Math.max(0, a - 40), a).replace(/\s+/g, ' '), hit: tx.slice(a, b), post: tx.slice(b, b + 50).replace(/\s+/g, ' ') }) } i = o.s.indexOf(n, i + n.length) }
+        if (!cnt) continue; total += cnt;
+        const d = X.docByKey.get(c.sys === 'us' ? c.id + '/' + jid : jid) || {};
+        out.push({ id: c.id, jid, cnt, hits, d8: d.d8 || '', kind: d.kind || '', label: (X.docketById.get(d.docket_id) || {}).label || jid });
+      }
+    }
+    return { n: total, L: out.sort((a, b) => b.cnt - a.cnt || b.d8.localeCompare(a.d8)) };
+  }
+  return { ready, people, statute, docket, fulltext, caseName, N };
+})();
+
+/* ── 畫面：在我的案件裡搜尋 ── */
+const d8s = s => s && s.length === 8 ? `${+s.slice(0, 4) - 1911}.${s.slice(4, 6)}.${s.slice(6)}` : '';
+V.find = async ({ q = '', only = '' }) => {
+  const X = await DB.ready(); const head = topbar('在我的案件裡搜尋') + `<form class="fbox" id="ff" role="search"><input id="fq" type="search" enterkeyhint="search" value="${esc(q)}" placeholder="人名、法條、案號或任何字詞" autocomplete="off"><button>搜尋</button></form>`;
+  if (!q.trim()) return head + `<div class="fhelp"><p>在你追蹤的 ${X.case.length} 件案件、${X.document.length} 份裁判與文件裡找。</p><ul><li><b>人名或公司</b>：列出這個人出現在哪些案件、擔任什麼角色。</li><li><b>法條</b>：例如「證交法174」「刑法第336條」，列出哪些裁判引用、引用幾次。</li><li><b>案號</b>：例如「113金訴51」，字別打錯一個字也找得到。</li><li><b>任何字詞</b>：在所有裁判全文裡找，點結果直接跳到原文那一段。</li></ul></div>`;
+  const ppl = DB.people(X, q), st = DB.statute(X, q), dk = DB.docket(X, q), ft = await DB.fulltext(X, q, only);
+  let h = head;
+  if (only) h += `<div class="fonly">只看：${esc(DB.caseName(X, only))}<button data-fonly="">看全部案件</button></div>`;
+  const sec = (t, n, body) => `<div class="panel"><div class="ph">${t}<span class="r" style="color:var(--ink3);font-weight:600">${n}</span></div>${body}</div>`;
+  if (dk.length) h += sec('案號', `${dk.length} 筆`, dk.map(x => `<button class="frow" data-fcase="${esc(x.id)}"><b>${esc(x.label)}</b><small>${esc(DB.caseName(X, x.id))}${x.pub ? '' : '・尚未公開裁判'}${x.exact ? '' : '・字別和你打的差一個字'}</small></button>`).join(''));
+  if (st) h += sec(`${esc(st.law)}${st.art ? '第' + esc(st.art) + '條' : ''}`, st.cases.length ? `${st.cases.length} 件案件引用` : '沒有引用', st.cases.length ? st.cases.map(c => `<div class="fst"><button class="frow" data-fcase="${esc(c.id)}"><b>${esc(DB.caseName(X, c.id))}</b><small>${c.docs.length} 份裁判，共引用 ${c.n} 次</small></button>${c.docs.slice(0, 4).map(d => `<button class="fdoc" data-fdoc="${esc(c.id)}|${esc(d.jid)}|${esc(st.law + '第' + (st.art || d.art.split('之')[0]) + '條')}"><span>${esc(d8s(d.d8))}</span>${esc((X.docketById.get(d.docket_id) || {}).label || '')} ${esc(d.kind || '')}${st.art ? '' : `（第${esc(d.art)}條）`}<em>${d.n} 次</em></button>`).join('')}</div>`).join('') : '<div class="small muted">追蹤中的裁判沒有引用這一條。</div>');
+  if (ppl.length) h += sec('當事人', `${ppl.length} 位`, ppl.map(p => `<div class="fp"><div class="fpn"><b>${esc(p.name)}</b>${p.alias.length ? `<small>也寫作 ${esc(p.alias.join('、'))}</small>` : ''}<small>${esc(p.kind)}・出現在 ${p.cases.length} 件案件</small></div>${p.cases.map(c => `<button class="frow" data-fcase="${esc(c.id)}" data-fwho="${esc(p.name)}"><b>${esc(DB.caseName(X, c.id))}</b><small>${esc([...c.roles].join('、') || '角色未載')}・${c.n} 份裁判・最近 ${esc(d8s(c.last))}</small></button>`).join('')}</div>`).join(''));
+  if (ft.L.length || !(st || dk.length || ppl.length)) h += sec('全文', ft.n ? `${ft.n} 處、${ft.L.length} 份` : '沒有找到', ft.L.length ? ft.L.slice(0, 30).map(r => `<div class="fft"><div class="ffh"><b>${esc(r.label)} ${esc(r.kind)}</b><small>${esc(d8s(r.d8))}・${esc(DB.caseName(X, r.id))}・${r.cnt} 處</small></div>${r.hits.map(x => `<button class="fhit" data-fread="${esc(r.id)}|${esc(r.jid)}|${x.pos}|${x.ql}">…${esc(x.pre)}<mark>${esc(x.hit)}</mark>${esc(x.post)}…</button>`).join('')}${r.cnt > 3 ? `<button class="lnk fmore" data-fdoc="${esc(r.id)}|${esc(r.jid)}|${esc(q)}">這份還有 ${r.cnt - 3} 處，在原文裡逐一看</button>` : ''}</div>`).join('') + (ft.L.length > 30 ? `<div class="small muted">只列前 30 份，請加更多字縮小範圍。</div>` : '') : `<div class="small muted">${only ? '這件案件' : '追蹤中的裁判全文'}沒有「${esc(q)}」。可以試試較短的詞，或換個說法。</div>`);
+  return h + `<div class="src">只搜尋你追蹤中的案件。當事人與角色取自裁判抬頭；法條是程式從裁判全文抓出「法律名稱＋第幾條」，包含「同法第幾條」。</div>`;
+};
+A.find = ({ q }) => {
+  const f = $('#ff'), i = $('#fq'); if (f) f.onsubmit = e => { e.preventDefault(); const v = i.value.trim(); cur()[1].q = v; render() };
+  if (i && !q) setTimeout(() => i.focus(), 50);
+  $$('[data-fcase]').forEach(b => b.onclick = () => go('case', { id: b.dataset.fcase, tab: 'sum' }));
+  $$('[data-fread]').forEach(b => b.onclick = () => { const [id, jid, pos, ql] = b.dataset.fread.split('|'); go('read', { id, jid, pos: +pos, ql: +ql }) });
+  $$('[data-fdoc]').forEach(b => b.onclick = () => { const [id, jid, q2] = b.dataset.fdoc.split('|'); go('read', { id, jid, q: q2 }) });
+  $$('[data-fonly]').forEach(b => b.onclick = () => { cur()[1].only = b.dataset.fonly; render() });
+};

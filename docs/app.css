@@ -416,3 +416,23 @@ details.more>.body{background:var(--panel);border:1px solid var(--line);border-t
 .eff{font-size:14.5px;line-height:1.7;padding:9px 11px;border-radius:10px;border:1px solid var(--line2)}
 .eff b{display:block;font-size:12.5px;color:var(--ink3)}
 @media(min-width:720px){.sds{grid-template-columns:1fr 1fr}}
+
+/* 在我的案件裡搜尋 */
+.fbar{display:flex;align-items:center;gap:10px;width:calc(100% - 28px);margin:14px 14px 0;padding:13px 15px;border-radius:14px;background:var(--panel);border:1px solid var(--line);color:var(--ink3);font-size:14.5px;text-align:left}
+.fbar svg{width:18px;height:18px;flex:none}
+.fbox{display:flex;gap:8px;margin:12px 14px}
+.fbox input{flex:1;min-width:0;font-size:16px;padding:12px 14px;border-radius:12px;border:1px solid var(--line2);background:var(--panel);color:var(--ink)}
+.fbox button{flex:none;padding:0 16px;border-radius:12px;background:var(--acc);color:var(--acc-ink);font-weight:700;font-size:15px}
+.fhelp{margin:6px 18px;color:var(--ink2);font-size:14.5px;line-height:1.7}.fhelp ul{padding-left:18px;margin-top:8px}.fhelp li{margin:6px 0}
+.fonly{display:flex;align-items:center;gap:10px;margin:0 16px 10px;font-size:13.5px;color:var(--ink2)}.fonly button{color:var(--acc);font-weight:600}
+.frow{display:block;width:100%;text-align:left;padding:10px 0;border-top:1px solid var(--line)}.frow:first-of-type{border-top:0}
+.frow b{display:block;font-size:15px;color:var(--ink)}.frow small{display:block;font-size:12.5px;color:var(--ink3);margin-top:3px;line-height:1.5}
+.fp,.fst,.fft{padding:8px 0;border-top:1px solid var(--line)}.fp:first-of-type,.fst:first-of-type,.fft:first-of-type{border-top:0}
+.fpn b{font-size:15.5px;color:var(--ink)}.fpn small{display:block;font-size:12.5px;color:var(--ink3);margin-top:2px}
+.fp .frow{padding-left:12px;border-left:2px solid var(--line2);border-top:0;margin-top:6px}
+.fdoc{display:flex;gap:8px;align-items:baseline;width:100%;text-align:left;padding:7px 0 7px 12px;font-size:13.5px;color:var(--ink2);border-left:2px solid var(--line2)}
+.fdoc span{font:500 12px var(--mono);color:var(--ink3);flex:none}.fdoc em{margin-left:auto;font-style:normal;color:var(--acc);font-size:12.5px;flex:none}
+.ffh b{font-size:14.5px;color:var(--ink)}.ffh small{display:block;font-size:12px;color:var(--ink3);margin:2px 0 4px}
+.fhit{display:block;width:100%;text-align:left;font-size:14px;line-height:1.65;color:var(--ink2);padding:8px 10px;margin:6px 0;border-radius:10px;background:var(--bg2,rgba(127,127,127,.08))}
+.fhit mark{background:var(--acc);color:var(--acc-ink);border-radius:3px;padding:0 2px}
+.fmore{font-size:13px;margin:2px 0 4px}

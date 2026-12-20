@@ -10,6 +10,7 @@ const clean = t => String(t ?? '').replace(/[\uf6a5-\uf6b0]/g, c => CN12[0xf6b0 
 const toast = t => { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(e._t); e._t = setTimeout(() => e.classList.remove('on'), 2200) };
 const cssv = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const IC = {
+  search: '<svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15.5 15.5 5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   back: '<svg viewBox="0 0 10 17"><path d="M8.5 1.5 1.5 8.5l7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   theme: '<svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
   sync: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-14.3 4.9M4 12A8 8 0 0 1 18.3 7.1M18.5 3v4.4h-4.4M5.5 21v-4.4h4.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -143,6 +144,7 @@ V.home = async () => {
   }
   return `<div class="hero"><div><div class="eyebrow">Case Intelligence Board</div><h1>案件追蹤</h1><div class="sub">雲端每天到司法院裁判書系統、美國法院與官方新聞稿抓新進展，整理成關係板、地圖與時間軸。每一句都連回原文。</div></div><button class="ico" id="thm" aria-label="切換主題">${IC.theme}</button></div>
     ${await LINES.homeHear()}
+    <button class="fbar" id="fbar">${IC.search}<span>在我的案件裡搜尋：人名、法條、案號、字詞</span></button>
     <div class="sech"><h2>追蹤中的案件</h2><small>${CASES.length} 件</small></div><div class="cases">${h}</div>
     <div id="usr"></div>
     <button class="addc" id="addc"><span class="plus">＋</span><span><b>追蹤新案件</b><small>打人名、案名或新聞說法就找得到</small></span></button>
@@ -150,7 +152,7 @@ V.home = async () => {
 };
 A.home = () => {
   $$('[data-case]').forEach(b => b.onclick = () => go('case', { id: b.dataset.case, tab: 'sum' }));
-  LINES.bindLines(''); $('#addc').onclick = () => go('add', {}); if (window.CS || typeof CS !== 'undefined') setTimeout(() => CS.index(), 300);
+  LINES.bindLines(''); $('#addc').onclick = () => go('add', {}); $('#fbar').onclick = () => go('find', {}); if (window.CS || typeof CS !== 'undefined') setTimeout(() => CS.index(), 300);
   $('#thm').onclick = () => { const t = document.documentElement.dataset.theme === 'paper' ? 'dark' : 'paper'; LS.set('theme', t); if (t === 'paper') document.documentElement.dataset.theme = 'paper'; else delete document.documentElement.dataset.theme; toast(t === 'paper' ? '紙本白板' : '深色石板') };
   $('#refresh').onclick = async () => { try { const j = await gas('refresh'); toast(/204|recent/.test(j.kick || '') ? '已叫醒雲端，約 2–4 分鐘後重新整理' : '雲端回應：' + (j.kick || '')) } catch (e) { toast(e.message) } };
   gas('list').then(j => {

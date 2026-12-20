@@ -56,8 +56,12 @@ def run():
         old = json.loads(gzip.decompress(AESGCM(base64.urlsafe_b64decode(k + '=' * (-len(k) % 4))).decrypt(b[:12], b[12:], b'cases')))
     except Exception: pass
     out.update(old.get('L') or {})
+    act = {c['id'] for c in json.load(open(os.path.join(ROOT, 'data_src', 'cases.json')))}      # 只查追蹤清單裡的案件，已取消追蹤的不要留下孤兒庭期
+    for i in list(out):
+        if i not in act: out.pop(i)
     for f in sorted(glob.glob(D + '/*.json')):
         i = os.path.basename(f)[:-5]
+        if i not in act: continue
         if i in ('index', 'notable', 'hearings') or i.endswith('_text'): continue
         d = json.load(open(f))
         if d.get('type') == 'us' or not re.match(r'^[A-Z]{4},', d.get('main') or ''): continue

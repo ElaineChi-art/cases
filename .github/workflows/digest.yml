@@ -19,7 +19,12 @@ jobs:
       - name: 解密
         env:
           MM_KEY: ${{ secrets.MM_KEY }}
-        run: python3 build/enc.py --dec >/dev/null
+        run: python3 build/enc.py --dec >/dev/null && python3 build/enc.py --dec-docs
+      - name: 併入 App 裡新增的追蹤
+        env:
+          GAS_URL: ${{ secrets.GAS_URL }}
+          GAS_TOKEN: ${{ secrets.GAS_TOKEN }}
+        run: python3 build/gas_merge.py || true
       - name: 有事才寄週報給自己
         env:
           ALARM_URL: ${{ secrets.ALARM_URL }}

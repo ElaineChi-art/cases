@@ -48,7 +48,7 @@ def main():
     idx = rd('data_src/index.json', []) or []
     names = (gas('list').get('names') or {})
     sent = rd('data_src/digest_sent.json')
-    first = sent is None
+    first = not (sent and sent.get('docs'))   # 沒有紀錄（或上次在雲端沒讀到資料）都當第一次
     sent = sent or {'docs': [], 'news': []}
     S_doc, S_news = set(sent['docs']), set(sent['news'])
     cut = TODAY - datetime.timedelta(days=7 if first else 60)
@@ -140,6 +140,7 @@ def main():
 
 def save(all_doc, all_news, first, S_doc, S_news, sent_now):
     if DRY: return
+    if not all_doc: return   # 沒讀到任何案件資料：不要存空清單
     if not sent_now and not first: return   # 沒寄信：維持原清單，新東西留到下次有事時一起寄
     json.dump({'docs': sorted(set(all_doc)), 'news': sorted(set(all_news)), 'at': TODAY.isoformat()}, open(os.path.join(ROOT, 'data_src', 'digest_sent.json'), 'w'), ensure_ascii=False)
 

@@ -5,6 +5,12 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 k = os.environ.get('MM_KEY') or open(os.path.expanduser('~/Library/Kaoshi/cases-key.txt')).read().strip()
 key = base64.urlsafe_b64decode(k + '=' * (-len(k) % 4)); A = AESGCM(key)
+if '--dec-docs' in sys.argv:   # 週報用：解開各案與庭期（不含全文與大型清單）
+    for f in glob.glob(os.path.join(ROOT, 'docs', 'data', '*.enc')):
+        n = os.path.basename(f)
+        if n.endswith('_text.enc') or n in ('notable.enc',): continue
+        b = open(f, 'rb').read(); open(f[:-4] + '.json', 'wb').write(gzip.decompress(A.decrypt(b[:12], b[12:], b'cases')))
+    sys.exit()
 if '--dec' in sys.argv:
     for f in glob.glob(os.path.join(ROOT, 'data_src', '*.json.enc')):
         b = open(f, 'rb').read(); open(f[:-4], 'wb').write(gzip.decompress(A.decrypt(b[:12], b[12:], b'cases'))); print('解開', os.path.basename(f))

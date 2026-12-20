@@ -16,10 +16,13 @@ jobs:
       - run: pip install -q cryptography pypdf pillow
       - env:
           MM_KEY: ${{ secrets.MM_KEY }}
+          GAS_URL: ${{ secrets.GAS_URL }}
+          GAS_TOKEN: ${{ secrets.GAS_TOKEN }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           C: ${{ inputs.case }}
         run: |
           python3 build/enc.py --dec >/dev/null
+          python3 build/gas_merge.py >/dev/null
           s=$(date +%s)
           M=$(python3 -c "import json,os;print([x for x in json.load(open('data_src/cases.json')) if x['id']==os.environ['C']][0].get('main',''))")
           T=$(python3 -c "import json,os;print([x for x in json.load(open('data_src/cases.json')) if x['id']==os.environ['C']][0].get('type',''))")

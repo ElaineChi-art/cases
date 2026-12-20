@@ -400,7 +400,7 @@ def publish(case, st):
     files += ['docs/' + p['src'] for p in (st.get('photos') or {}).values()]
     sh(['git', 'add', '--', *[f for f in files if os.path.exists(os.path.join(ROOT, f))]])
     if sh(['git', 'diff', '--cached', '--quiet'], check=False).returncode == 0: log(case, '沒有變化'); return False
-    sh(['git', 'commit', '-q', '-m', f'深度整理（本機 Claude Code）：{case}\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>'])
+    sh(['git', 'commit', '-q', '-m', f'深度整理：{case}\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>'])
     sh(['git', 'checkout', '--', 'docs/data', 'data_src'], check=False)
     for i in range(4):
         r = sh(['git', 'pull', '-q', '--rebase', '--autostash', '-X', 'theirs'], check=False, timeout=180)
@@ -435,12 +435,30 @@ def plan(S):
         out.append((c, docs, old))
     return out
 
+SIG = os.path.join(WORK, 'last_sig.json')
+def quiet_skip():
+    """每分鐘被叫醒：遠端沒有新提交、App 的案件清單與進度沒變、沒有到期重試、上次完整檢查不到 6 小時 → 不做事"""
+    import hashlib
+    try:
+        head = sh(['git', 'ls-remote', 'origin', 'HEAD'], check=False, timeout=30).stdout.split()[:1]
+        L = gas({'a': 'list'})
+        sig = hashlib.md5(json.dumps([head, L.get('cases'), {k: v.get('st') for k, v in (L.get('prog') or {}).items()}], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    except Exception: return False
+    S = sstate(); now = time.time()
+    due = any(0 < v.get('next', 0) <= now for v in S.values() if isinstance(v, dict))
+    try: last = json.load(open(SIG))
+    except Exception: last = {}
+    if not due and last.get('sig') == sig and now - last.get('at', 0) < 6 * 3600: return True
+    json.dump({'sig': sig, 'at': now}, open(SIG, 'w'))
+    return False
+
 def run():
     lk = open(os.path.join(WORK, '.lock'), 'w')
     try: fcntl.flock(lk, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError: log('另一個整理正在執行，略過'); return
     try: urllib.request.urlopen('https://api.github.com', timeout=15)
     except Exception: log('沒有網路，略過'); return
+    if quiet_skip(): return
     for _ in range(6):      # 整理期間又加了新案件：做完馬上接著做，不等下一個 10 分鐘
         if not batch(): break
 
@@ -453,7 +471,11 @@ def batch():
     for x in todo: S.setdefault(x[0]['id'], {})['mine'] = me
     if not todo: log('沒有待深度整理的案件'); return False
     names = {c['id']: c.get('name', '') for c in gas({'a': 'list'}).get('cases', [])}
-    for c, docs, old in todo:
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    PUB = threading.Lock(); ACTIVE = [len(todo)]
+    def one(x):
+        c, docs, old = x
         i = c['id']; s = S.setdefault(i, {}); n = eta_min(docs)
         meta = {'name': names.get(i, ''), 'main': c.get('main', ''), 'type': c.get('type')}
         try: meta['hidden'] = [h['desc'] for h in json.load(open(os.path.join(ROOT, 'raw', i, '_index.json')))['his'] if not h.get('jid')]
@@ -462,19 +484,23 @@ def batch():
         sp = story_path(i); backup = open(sp).read() if old else None
         t0 = time.time(); problems = []
         try:
-            for attempt in range(3):
-                run_claude(i, meta, docs, old, problems, timeout_s=3600)
+            G = bool(os.environ.get('GEMINI_API_KEY'))
+            for attempt in range(4 if G else 3):
+                if G:
+                    import curate_gemini
+                    used = curate_gemini.run(i, meta, docs, old, problems, prompt(i, meta, docs, old, problems))
+                else: run_claude(i, meta, docs, old, problems, timeout_s=3600)
                 problems = check(i, quiet=True)
                 log(i, f'第 {attempt + 1} 輪檢查：', '通過' if not problems else f'{len(problems)} 項問題 {problems[:3]}')
                 if not problems: break
                 old = True   # 下一輪在現有檔案上修
                 prog(i, 'cur', f'深度整理中（約 {max(3, n // 2)} 分鐘）：校對引句與結構（第 {attempt + 2} 輪）')
-            if problems: raise RuntimeError(f'三輪後仍有 {len(problems)} 項問題：{problems[:3]}')
+            if problems: raise RuntimeError(f'多輪後仍有 {len(problems)} 項問題：{problems[:3]}')
             st = json.load(open(sp, encoding='utf-8'))
-            st['curated'] = {'at': datetime.datetime.now().strftime('%Y-%m-%d %H:%M'), 'by': 'Claude Code（本機）', 'jids': [z['jid'] for z in docs]}
+            st['curated'] = {'at': datetime.datetime.now().strftime('%Y-%m-%d %H:%M'), 'by': ('Gemini 雲端（' + used + '）') if G else 'Claude Code（本機）', 'jids': [z['jid'] for z in docs]}
             json.dump(st, open(sp, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
             prog(i, 'cur', '深度整理完成，正在加密並發布（約 1–2 分鐘）')
-            publish(i, st)
+            with PUB: publish(i, st)
             s.update(fails=0, next=0, ok=time.time())
             prog(i, 'cdone', f'深度整理完成（{round((time.time() - t0) / 60)} 分鐘），重新打開案件即可看到完整版')
         except Exception as e:
@@ -484,8 +510,12 @@ def batch():
             f = s.get('fails', 0) + 1; s.update(fails=f, next=time.time() + min(6 * 3600, 600 * 2 ** f), err=str(e)[:300])
             prog(i, 'cerr', f'深度整理這次沒完成，{min(360, 10 * 2 ** f)} 分鐘內自動重試；目前先顯示自動摘錄')
         finally:
-            save_state(S)
-            sh(['git', 'checkout', '--', 'docs/data', 'data_src'], check=False)
+            with PUB:
+                save_state(S)
+                ACTIVE[0] -= 1
+                if not ACTIVE[0]: sh(['git', 'checkout', '--', 'docs/data', 'data_src'], check=False)   # 最後一件做完才還原工作區
+
+    with ThreadPoolExecutor(max_workers=min(3, len(todo))) as ex: list(ex.map(one, todo))
     return True
 
 if __name__ == '__main__':

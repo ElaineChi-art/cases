@@ -1,0 +1,37 @@
+name: curate_test
+# 實測雲端整理（不發布）：抓原文 → Gemini 整理 → 逐句核對 → 計時；結果只存在這次的 log 與 artifact（加密）
+on:
+  workflow_dispatch:
+    inputs:
+      case: {description: '案件代號', required: true}
+permissions: {contents: read}
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install -q cryptography pypdf pillow
+      - env:
+          MM_KEY: ${{ secrets.MM_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          C: ${{ inputs.case }}
+        run: |
+          python3 build/enc.py --dec >/dev/null
+          s=$(date +%s)
+          M=$(python3 -c "import json,os;print([x for x in json.load(open('data_src/cases.json')) if x['id']==os.environ['C']][0].get('main',''))")
+          T=$(python3 -c "import json,os;print([x for x in json.load(open('data_src/cases.json')) if x['id']==os.environ['C']][0].get('type',''))")
+          if [ "$T" = us ]; then python3 build/fetch_cl.py "$C" >/dev/null 2>&1; else python3 build/fetch_tw.py "$C" "$M" >/dev/null 2>&1; fi
+          echo "抓原文 $(( $(date +%s)-s )) 秒"
+          python3 build/curate_test.py "$C" 2>&1 | grep -vE '^\s*("|\{|\}|$)' | cut -c1-400
+          echo "總計 $(( $(date +%s)-s )) 秒"
+          python3 -c "
+          import os,gzip,base64
+          from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+          k=os.environ['MM_KEY'];A=AESGCM(base64.urlsafe_b64decode(k+'='*(-len(k)%4)));iv=os.urandom(12)
+          f='_private/curate/test/'+os.environ['C']+'_story.json'
+          open('out.enc','wb').write(iv+A.encrypt(iv,gzip.compress(open(f,'rb').read()),b'cases')) if os.path.exists(f) else None"
+      - uses: actions/upload-artifact@v4
+        with: {name: story, path: out.enc, if-no-files-found: ignore, retention-days: 3}

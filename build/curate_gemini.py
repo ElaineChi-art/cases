@@ -105,6 +105,7 @@ SYS = """你是嚴謹的台灣法律研究助理。你沒有任何工具、不�
 def digest(case, docs, rules):
     """map：裁判併成每批約 6 萬字，同時分給不同模型抽出重點與可引用的原文句（書 p.513、p.562：切小塊平行算再合併）"""
     from concurrent.futures import ThreadPoolExecutor
+    log(case, f'全文 {sum(len(z["text"]) for z in docs)} 字，先分批摘要（map）')
     batches, cur, n = [], [], 0
     for z in sorted(docs, key=lambda z: z['date']):
         if cur and n + len(z['text']) > 60000: batches.append(cur); cur, n = [], 0
@@ -152,8 +153,12 @@ def run(case, meta, docs, old, problems, prompt_text, sp=None):
     us = meta.get('type') == 'us'
     total = sum(len(z['text']) for z in docs)
     if total > BIG:
-        log(case, f'全文 {total} 字，先逐份摘要（map）')
-        src = ['## 各份裁判的重點摘要（由同一程式逐份抽出，引句皆為原文）\n' + json.dumps(digest(case, docs, prompt_text), ensure_ascii=False),
+        cf = os.path.join(ROOT, '_private', 'curate', f'{case}_digest.json'); sig = sorted(z['jid'] for z in docs)
+        try: dg = json.load(open(cf)); dg = dg['d'] if dg.get('sig') == sig else None
+        except Exception: dg = None
+        if dg is None:     # 同一批裁判只摘要一次；修正輪直接沿用
+            dg = digest(case, docs, prompt_text); os.makedirs(os.path.dirname(cf), exist_ok=True); json.dump({'sig': sig, 'd': dg}, open(cf, 'w'), ensure_ascii=False)
+        src = ['## 各份裁判的重點摘要（由同一程式逐份抽出，引句皆為原文）\n' + json.dumps(dg, ensure_ascii=False),
                '## 最新兩份裁判全文（引句優先從這裡或上面摘要的 q 複製）\n' + ''.join(doc_block(z)[:40000] for z in sorted(docs, key=lambda z: z['date'])[-2:])]
     else:
         src = ['## 裁判全文（引句只能從這裡逐字複製）\n' + ''.join(doc_block(z) for z in docs)]

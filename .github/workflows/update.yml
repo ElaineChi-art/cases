@@ -33,14 +33,22 @@ jobs:
       - name: 抓新裁判與官方新聞稿
         run: |
           python3 -c "
-          import json,subprocess
+          import json,os,subprocess,time
+          deadline=time.time()+25*60
+          moj_flag='/tmp/cases_moj_dead'
+          if os.path.exists(moj_flag): os.remove(moj_flag)
           for c in json.load(open('data_src/cases.json')):
+              if time.time()>deadline:
+                  print('達 25 分鐘抓取上限，提前進入整理與存檔'); break
+              t0=time.time()
               if c.get('type')=='us':
-                  if c.get('kw') and not c.get('user'): subprocess.run(['python3','build/fetch_us.py',c['id']],check=False)
-                  subprocess.run(['python3','build/fetch_cl.py',c['id']],check=False)
+                  if c.get('kw') and not c.get('user'):
+                      subprocess.run(['timeout','180','python3','build/fetch_us.py',c['id']],check=False)
+                  subprocess.run(['timeout','180','python3','build/fetch_cl.py',c['id']],check=False)
               else:
-                  subprocess.run(['python3','build/fetch_tw.py',c['id'],c['main']],check=False)
-                  subprocess.run(['timeout','600','python3','build/fetch_news.py',c['id']],check=False)
+                  subprocess.run(['timeout','120','python3','build/fetch_tw.py',c['id'],c['main']],check=False)
+                  subprocess.run(['timeout','60','python3','build/fetch_news.py',c['id']],check=False)
+              print(f'[{c[\"id\"]}] {time.time()-t0:.1f}s',flush=True)
           "
       - name: 整理＋加密
         env:

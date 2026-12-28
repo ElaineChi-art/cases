@@ -14,17 +14,23 @@ PNAME = {'tpc': '臺北地檢署', 'pcc': '新北地檢署', 'slc': '士林地�
          'ulc': '雲林地檢署', 'cyc': '嘉義地檢署', 'tnc': '臺南地檢署', 'ksc': '高雄地檢署', 'ctc': '橋頭地檢署', 'ptc': '屏東地檢署', 'ttc': '臺東地檢署', 'hlc': '花蓮地檢署', 'ilc': '宜蘭地檢署',
          'klc': '基隆地檢署', 'phc': '澎湖地檢署', 'kmc': '金門地檢署', 'lcc': '連江地檢署', 'tph': '臺灣高等檢察署', 'tps': '最高檢察署', 'www': '法務部'}
 DEAD = set()
+MOJ_FLAG = '/tmp/cases_moj_dead'
+if os.path.exists(MOJ_FLAG): DEAD.add('moj')
 def get(u, data=None):
     host = urllib.parse.urlparse(u).hostname or ''
     if host.endswith('moj.gov.tw') and 'moj' in DEAD: raise OSError('法務部網站本次連不上，略過')
     for k in range(3):
         try:
-            r = urllib.request.urlopen(urllib.request.Request(u, data=data, headers={'User-Agent': UA}), timeout=30)
+            r = urllib.request.urlopen(urllib.request.Request(u, data=data, headers={'User-Agent': UA}), timeout=20)
             return r.geturl(), r.read().decode('utf-8', 'replace')
         except Exception as e:
-            if host.endswith('moj.gov.tw') and isinstance(getattr(e, 'reason', e), OSError) and not isinstance(e, urllib.error.HTTPError): DEAD.add('moj'); raise
+            if host.endswith('moj.gov.tw') and isinstance(getattr(e, 'reason', e), OSError) and not isinstance(e, urllib.error.HTTPError):
+                DEAD.add('moj')
+                try: open(MOJ_FLAG, 'w').write('1')
+                except OSError: pass
+                raise
             if k == 2: raise
-            time.sleep(4)
+            time.sleep(3)
 def ad(y, m, d): return f'{int(y) + 1911}.{int(m):02d}.{int(d):02d}'
 _lp = {}
 def moj_list(host):

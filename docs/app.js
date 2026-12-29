@@ -20,7 +20,8 @@ const IC = {
 (() => { const m = location.hash.match(/k=([A-Za-z0-9_-]{40,})/); if (m) { LS.set('k', m[1]); history.replaceState(null, '', location.pathname) } })();
 const kbytes = k => Uint8Array.from(atob(k.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - k.length % 4) % 4)), c => c.charCodeAt(0));
 async function load(name) {
-  const k = LS.get('k', null); if (!k) throw new Error('LOCK');
+  const k = LS.get('k', null);
+  if (!k) { const r = await fetch('pub/' + name + '.json', { cache: 'no-cache' }); if (r.ok) return r.json(); throw new Error('LOCK') }   // 訪客版：只有公開案件
   let b; const r = await fetch('data/' + name + '.enc', { cache: 'no-cache' });
   if (r.ok) b = new Uint8Array(await r.arrayBuffer());
   else { if (!/^u[0-9a-f]{8}/.test(name)) throw new Error('找不到資料 ' + name); const j = await gas('bget', { k: name }); if (!j.d) throw new Error('還在整理，請稍候'); b = Uint8Array.from(atob(j.d), c => c.charCodeAt(0)) }   // 剛加入、網站還沒發布：先用她的 GAS 暫存的加密檔
@@ -37,13 +38,13 @@ async function gas(a, q = {}) { const body = JSON.stringify(Object.assign({ a, t
   try { r = await fetch(GAS, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body, cache: 'no-store' }) } catch (e) { throw new Error('連不上雲端，請確認網路後再試') }
   if (!r.ok) throw new Error('雲端回應 ' + r.status); const j = await r.json(); if (!j.ok) throw new Error(j.err || '雲端錯誤'); return j }
 /* 錯誤回報：App 出錯時記到她自己的雲端（同一次開啟最多 5 則、同一訊息只報一次），每週信件會列出 */
-const APPV = '45', ERRS = new Set();
+const APPV = '46', ERRS = new Set();
 function report(m, w) { try { m = String(m || '').slice(0, 400); if (!m || m === 'LOCK' || /^連不上雲端/.test(m) || ERRS.has(m) || ERRS.size >= 5 || !LS.get('k', null)) return; ERRS.add(m);
   gas('err', { m, w: w || (cur() || [''])[0], v: APPV, ua: navigator.userAgent }).catch(() => { }) } catch (e) { } }
 window.addEventListener('error', e => report(`${e.message || ''} @${String(e.filename || '').split('/').pop()}:${e.lineno || ''}`));
 window.addEventListener('unhandledrejection', e => report('Promise：' + ((e.reason && e.reason.message) || e.reason)));
-document.addEventListener('click', async e => { const b = e.target.closest('[data-unlock]'); if (!b || !window.KeyUnlock) return; e.preventDefault(); const k = await KeyUnlock.ask('案件追蹤'); if (k) { LS.set('k', k); location.reload() } });
-const C = {}, T = {}; let CASES = [];
+document.addEventListener('click', async e => { const b = e.target.closest('[data-unlock],[data-ulk]'); if (!b || !window.KeyUnlock) return; e.preventDefault(); const k = await KeyUnlock.ask('案件追蹤'); if (k) { LS.set('k', k); location.reload() } });
+const C = {}, T = {}; let CASES = []; const GUEST = !LS.get('k', null);
 const getCase = async n => C[n] || (C[n] = await load(n));
 const applyNames = () => { const N = LS.get('names', {}); CASES.forEach(c => { if (N[c.id]) c.t = N[c.id] }) };
 const getText = async n => T[n] || (T[n] = await load(n + '_text'));
@@ -154,21 +155,22 @@ V.home = async () => {
     if (sn) for (const x of d.news || []) if (!sn.includes(x.url)) NW.push({ id: c.id, t: c.t, d8: (x.date || '').replace(/\D/g, ''), date: x.date, what: x.src || '新聞稿', sub: x.title || '', news: 1 }) }
   NW.sort((a, b) => b.d8.localeCompare(a.d8));
   const nCase = new Set(NW.map(x => x.id)).size, nh = await LINES.nextHear();
-  const brief = (NW.length ? `自上次打開以來，${nCase} 件案件有 ${NW.length} 則新進展。` : '自上次打開以來沒有新裁判或新聞稿。') + (nh ? `下一場庭期${nh}。` : '');
+  const brief = GUEST ? '追蹤台美重大刑事與營業秘密案件：自動抓取各審裁判、起訴書與官方新聞稿，整理成關係圖、金流、時序與爭點。' : (NW.length ? `自上次打開以來，${nCase} 件案件有 ${NW.length} 則新進展。` : '自上次打開以來沒有新裁判或新聞稿。') + (nh ? `下一場庭期${nh}。` : '');
   const newPanel = NW.length ? `<div class="sech"><h2>新進展</h2><small>${NW.length} 則</small></div><div class="panel nwp">${NW.slice(0, 5).map(x => `<button class="nwi" data-nw="${esc(x.id)}"><span class="mono">${esc(x.date || '')}</span><b>${esc(x.t)}</b><span>${esc(x.what)}${x.sub ? '・' + esc(short(x.sub, 24)) : ''}</span></button>`).join('')}${NW.length > 5 ? `<div class="small muted" style="margin-top:6px">另外 ${NW.length - 5} 則在各案件的「動態」裡，案件卡上有標示。</div>` : ''}</div>` : '';
   return `<div class="hero"><div><div class="eyebrow">Case Intelligence Board</div><h1>案件追蹤</h1><div class="sub">${esc(brief)}</div></div><button class="ico" id="thm" aria-label="切換主題">${IC.theme}</button></div>
     ${newPanel}${await LINES.homeHear()}
     <button class="fbar" id="fbar">${IC.search}<span>在我的案件裡搜尋：人名、法條、案號、字詞</span></button>
     <div class="sech"><h2>追蹤中的案件</h2><small>${CASES.length} 件</small></div><div class="cases">${h}</div>
     <div id="usr"></div>
-    <button class="addc" id="addc"><span class="plus">＋</span><span><b>追蹤新案件</b><small>打人名、案名或新聞說法就找得到</small></span></button>
+    ${GUEST ? `<div class="foot" style="text-align:left">訪客版：顯示 4 件公開案件（資料皆來自公開裁判書、起訴書與官方新聞稿）。<button class="lnk" data-ulk>擁有者解鎖</button></div>` : `<button class="addc" id="addc"><span class="plus">＋</span><span><b>追蹤新案件</b><small>打人名、案名或新聞說法就找得到</small></span></button>`}
     <div class="foot">雲端最後檢查：<span class="mono">${esc(lastChk || '—')}</span>　<button class="lnk" id="refresh">立即更新</button><br>資料來源：司法院裁判書系統、法務部與各檢察署新聞稿、司法院新聞稿、美國司法部新聞稿、CourtListener（RECAP）。</div>`;
 };
 A.home = () => {
   $$('[data-case]').forEach(b => b.onclick = () => go('case', { id: b.dataset.case, tab: 'sum' }));
   $$('[data-nw]').forEach(b => b.onclick = () => go('case', { id: b.dataset.nw, tab: 'news' }));
-  LINES.bindLines(''); $('#addc').onclick = () => go('add', {}); $('#fbar').onclick = () => go('find', {}); if (window.CS || typeof CS !== 'undefined') setTimeout(() => CS.index(), 300);
+  LINES.bindLines(''); if ($('#addc')) $('#addc').onclick = () => go('add', {}); $('#fbar').onclick = () => go('find', {}); if (window.CS || typeof CS !== 'undefined') setTimeout(() => CS.index(), 300);
   $('#thm').onclick = () => { const t = document.documentElement.dataset.theme === 'paper' ? 'dark' : 'paper'; LS.set('theme', t); if (t === 'paper') document.documentElement.dataset.theme = 'paper'; else delete document.documentElement.dataset.theme; toast(t === 'paper' ? '紙本白板' : '深色石板') };
+  if (GUEST) { $('#refresh').style.display = 'none'; return }
   $('#refresh').onclick = async () => { try { const j = await gas('refresh'); toast(/204|recent/.test(j.kick || '') ? '已叫醒雲端，約 2–4 分鐘後重新整理' : '雲端回應：' + (j.kick || '')) } catch (e) { toast(e.message) } };
   gas('list').then(j => {
     const oldN = JSON.stringify(LS.get('names', {})); LS.set('names', j.names || {});

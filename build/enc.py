@@ -21,3 +21,8 @@ for src, dst in pairs:
     if os.path.exists(dst) and os.path.exists(hf) and open(hf).read() == h: continue
     z = gzip.compress(raw, 9, mtime=0); iv = os.urandom(12)
     open(dst, 'wb').write(iv + A.encrypt(iv, z, b'cases')); open(hf, 'w').write(h); print('加密', os.path.basename(src), len(z) // 1024, 'KB')
+# 訪客版（只有公開案件 c1–c4）跟著加密檔一起更新
+try:
+    import runpy; runpy.run_path(os.path.join(ROOT, 'build', 'pub.py'), run_name='pub')
+except Exception as e:
+    print('訪客版更新失敗：', e)
